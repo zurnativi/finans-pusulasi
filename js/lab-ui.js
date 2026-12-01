@@ -56,10 +56,10 @@
       }), 45000, key);
     }
     function srvBase() { return MD.URL.mdIndex.replace(/index\.json$/, ''); }
-    function step(t) { if (job) { job.step = t; job.log.push(t); X.render(); } }
-    function gather(f) {
+    function step(t, J) { J = J || job; if (J) { J.step = t; J.log.push(t); if (J.onStep) J.onStep(t); else X.render(); } }
+    function gather(f, J) {
       var R = L.resolveFilters(f), allow = R.allow, base = srvBase();
-      step('Sunucu analizleri ve piyasa listesi alınıyor…');
+      step('Sunucu analizleri ve piyasa listesi alınıyor…', J);
       return Promise.all([
         MD.fetchJson(base + 'analysis/index.json', { timeout: 20000 }).catch(function () { return { items: [] }; }),
         MD.mdIndex().catch(function () { return {}; }),
@@ -76,7 +76,7 @@
         var ix = G0.ix, funds = G0.funds, scr = G0.scr, sec = G0.sec, kat = G0.kat;
         var srvItems = (ix.items || []).filter(function (it) { var c = L.classOfKey(it.key); return c && allow[c] && c !== 'fund'; });
         var genAt = ix.generatedAt;
-        step('Sunucu anlık görüntüleri okunuyor (' + srvItems.length + ' varlık)…');
+        step('Sunucu anlık görüntüleri okunuyor (' + srvItems.length + ' varlık)…', J);
         var fetches = srvItems.map(function (it) { return function () { return MD.fetchJson(base + 'analysis/' + SN.fileOf(it.key) + '.json', { timeout: 15000 }); }; });
         // fonlar: TEFAS katılım listesinden grup başına en iyi (1 yıl getirisi, büyüklük ≥ 200 mn TL) — canlı analiz edilir
         var fundPick = [];
@@ -94,7 +94,7 @@
           var cands = [];
           snaps.forEach(function (s, i) { if (!s || s.error) return; cands.push(candOf(srvItems[i].key, s, { sector: sec[srvItems[i].key.slice(5)], src: 'sunucu' })); });
           var lives = fundPick.map(function (fd) { return { key: 'tefas:' + fd.code, fund: fd }; }).concat(extraStocks.map(function (s) { return { key: 'bist:' + s }; }), usPick.map(function (k) { return { key: k }; }));
-          if (lives.length) step('Fonlar ve ek adaylar canlı analiz ediliyor (' + lives.length + ')…');
+          if (lives.length) step('Fonlar ve ek adaylar canlı analiz ediliyor (' + lives.length + ')…', J);
           return pool(lives.map(function (lv) { return function () { return liveSnap(lv.key); }; }), 4).then(function (rs) {
             rs.forEach(function (x, i) { if (!x || x.error || !x.snap) return; var lv = lives[i]; cands = cands.filter(function (c) { return c.key !== lv.key; }); cands.push(candOf(lv.key, x.snap, { sector: (lv.key.indexOf('us:') === 0 ? sec[lv.key] : sec[lv.key.slice(5)]) || null, fund: lv.fund, src: 'canlı', series: x.series })); });
             return { cands: cands, dataNote: 'Sunucu analizleri ' + (genAt ? when(genAt) : '—') + ' (' + srvItems.length + ' varlık)' + (funds.length ? ' · TEFAS katılım fon listesi (' + funds.length + ' fon)' : '') + (extraStocks.length ? ' · BIST 100 taraması (TradingView)' : '') + (G0.usPool ? ' · ABD hisse taraması (' + G0.usPool + ' hisse' + (f.halal ? ', Şer\'i listedekiler' : '') + '; TradingView) → ' + usPick.length + ' aday' : '') };
@@ -118,32 +118,33 @@
     function usdOf(s) { return s ? (s.live && s.live.price || (s.bars.length ? s.bars[s.bars.length - 1].c : null)) : null; }
     function scoreInput(positions, snapOf) { return positions.map(function (p) { var sn = snapOf(p); return { weightBp: p.weightBp, score: p.score, liq: sn && sn.scores ? sn.scores.liquidity : null, halal: p.halal, entry: p.entry, cls: p.cls }; }); }
     /* Oluştur: evren → taslak → seçilenleri canlı güncelle → yeniden kur → risk + skor + sanal alım */
-    function create() {
-      var amtTxt = (document.getElementById('lab-amt') || {}).value || '', nm = ((document.getElementById('lab-name') || {}).value || '').trim();
-      form.amount = amtTxt; form.name = nm;
-      var amountK = null;
+    function create(o) {
+      o = o || {}; var silent = !!o.silent;
+      var amtTxt = silent ? '' : (document.getElementById('lab-amt') || {}).value || '', nm = silent ? String(o.name || '') : ((document.getElementById('lab-name') || {}).value || '').trim();
+      if (!silent) { form.amount = amtTxt; form.name = nm; }
+      var amountK = silent && o.amountK > 0 ? o.amountK : null;
       if (String(amtTxt).trim()) { amountK = M.parse(amtTxt); if (amountK == null || amountK <= 0) { X.toast('Portföy tutarını geçerli bir TL tutarı olarak yaz (ör. 100.000) ya da boş bırak.'); return; } if (amountK < 100000) { X.toast('Tutar en az 1.000 TL olmalı ya da boş bırak (daha azında adetler yuvarlanıp çoğu nakitte kalır).'); return; } }
-      var f = L.cleanFilters(F), at = nowIso();
-      job = { running: true, step: '', log: [], error: null, f: f, amountK: amountK, name: nm };
-      X.render();
+      var f = L.cleanFilters(silent && o.f ? o.f : F), at = nowIso();
+      var J = { running: true, step: '', log: [], error: null, f: f, amountK: amountK, name: nm, onStep: silent ? (o.onStep || function () { }) : null };
+      if (!silent) { job = J; X.render(); }
       var usd = null, usdSeries = null, all = null;
       function refresh(keys) {
         return pool(keys.map(function (k) { return function () { return liveSnap(k); }; }), 4).then(function (rs) {
           rs.forEach(function (x, i) { var k = keys[i], idx = all.findIndex(function (c) { return c.key === k; }); if (idx < 0) return; if (!x || x.error || !x.snap) { all[idx].liveError = x && x.error; all[idx].src = 'sunucu (canlı alınamadı)'; return; } var old = all[idx]; var c = candOf(k, x.snap, { sector: old.sector, fund: old.fundType ? { type: old.fundType, size: old.liq && old.liq.size, name: old.name } : null, src: 'canlı', series: x.series }); if (old.tier && c.cls === 'fund') c.tier = old.tier; all[idx] = c; });
         });
       }
-      gather(f).then(function (G) {
+      gather(f, J).then(function (G) {
         if (!G.cands.length) throw new Error('Hiç aday varlık verisi alınamadı (internet bağlantısını kontrol et).');
-        job.dataNote = G.dataNote; all = G.cands.slice();
+        J.dataNote = G.dataNote; all = G.cands.slice();
         var d1 = L.build(all, f);
-        step('Seçilen ' + d1.positions.length + ' varlık canlı fiyatla yeniden analiz ediliyor…');
+        step('Seçilen ' + d1.positions.length + ' varlık canlı fiyatla yeniden analiz ediliyor…', J);
         var need = d1.positions.filter(function (p) { return p.src !== 'canlı'; }).map(function (p) { return p.key; });
         return Promise.all([refresh(need), MD.load('fx:USD').then(function (s) { usdSeries = s; usd = usdOf(s); }, function () { usd = null; })]).then(function () {
           var d2 = L.build(all, f), need2 = d2.positions.filter(function (p) { return p.src === 'sunucu'; }).map(function (p) { return p.key; });
           return need2.length ? refresh(need2).then(function () { return L.build(all, f); }) : d2;
         });
       }).then(function (draft) {
-        step('Risk, korelasyon ve geçmiş test hesaplanıyor…');
+        step('Risk, korelasyon ve geçmiş test hesaplanıyor…', J);
         var usdMap = {}; if (usdSeries) usdSeries.bars.forEach(function (b) { usdMap[b.d] = b.c; });
         var withS = draft.positions.filter(function (p) { return p.series && p.series.bars && p.series.bars.length >= 60; });
         var lists = withS.map(function (p) { return toTLSeries(p.series, usdMap); }), w = withS.map(function (p) { return p.weightBp; });
@@ -151,27 +152,29 @@
         var bt = lists.length ? AN.backtest(lists.map(function (x) { return x.slice(-756); }), w) : { error: 'Fiyat geçmişi yok' };
         var rk = risk.error ? null : risk;
         var sc = L.portfolioScore({ positions: scoreInput(draft.positions, function (p) { return p.snap; }), risk: rk, profileRisk: f.risk, cashShare: (draft.cashBp || 0) / 10000 });
-        var alloc = L.allocate(draft, job.amountK, usd, at);
+        var alloc = L.allocate(draft, J.amountK, usd, at);
         var R = {}; if (rk) { R.vol = rk.vol; R.mdd = rk.mdd; R.var95m = rk.var95m; R.mddEst = rk.mddEst; R.nEffCorr = rk.nEffCorr; R.days = rk.days; R.from = rk.from; R.to = rk.to; }
         if (!bt.error) { R.cagr = bt.cagr; R.worst12 = bt.worst12; R.best12 = bt.best12; R.btMdd = bt.mdd; }
-        var name = job.name || ('Portföy ' + ymdTR(at).split('-').reverse().join('.') + ' · ' + (L.PROFILES[f.profile] ? L.PROFILES[f.profile].label.split(' ')[0] : 'Özel'));
-        var rec = L.makeRecord(draft, alloc, { name: name, at: at, score: { total: sc.total, grade: sc.grade, at: at, parts: sc.parts, reason: sc.reason, coverage: sc.coverage }, risk: R, dataNote: job.dataNote + (usd ? ' · USD/TL ' + fp(usd) : '') });
+        var name = J.name || ('Portföy ' + ymdTR(at).split('-').reverse().join('.') + ' · ' + (L.PROFILES[f.profile] ? L.PROFILES[f.profile].label.split(' ')[0] : 'Özel'));
+        var rec = L.makeRecord(draft, alloc, { name: name, at: at, score: { total: sc.total, grade: sc.grade, at: at, parts: sc.parts, reason: sc.reason, coverage: sc.coverage }, risk: R, dataNote: J.dataNote + (usd ? ' · USD/TL ' + fp(usd) : '') });
         var quotes = {}; draft.positions.forEach(function (p) { quotes[p.key] = { price: p.price, at: p.priceAt }; });
         var V = L.valuate(rec, quotes, usd, (X.state() || {}).rates); L.addHistory(rec, ymdTR(at), V);
         var pf = pfOf(draft.positions, function (p) { return p.series; }, usdSeries, usdMap, usd, draft.cashBp);
-        job = { running: false, done: true, pf: pf, rec: rec, bt: bt.error ? null : bt, btErr: bt.error || null, V: V, usd: usd, excluded: draft.excluded, warnings: draft.warnings, info: draft.info, corr: rk ? rk.corr : null, corrNames: withS.map(function (p) { return short(p.name); }), log: job.log };
-        X.render();
+        var job2 = { running: false, done: true, pf: pf, rec: rec, bt: bt.error ? null : bt, btErr: bt.error || null, V: V, usd: usd, excluded: draft.excluded, warnings: draft.warnings, info: draft.info, corr: rk ? rk.corr : null, corrNames: withS.map(function (p) { return short(p.name); }), log: J.log, f: f };
+        if (silent) { if (o.onDone) o.onDone(job2); return job2; }
+        job = job2; X.render();
         setTimeout(function () { var el = document.getElementById('lab-result'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); }, 60);
-      }).catch(function (e) { console.error(e); job = { running: false, error: 'Oluşturulamadı: ' + (e && e.message || e) + ' — canlı veri gerekli; uydurma veriyle portföy kurulmaz.', log: job ? job.log : [] }; X.render(); });
+      }).catch(function (e) { console.error(e); var je = { running: false, error: 'Oluşturulamadı: ' + (e && e.message || e) + ' — canlı veri gerekli; uydurma veriyle portföy kurulmaz.', log: J.log }; if (silent) { if (o.onDone) o.onDone(je); return je; } job = je; X.render(); });
     }
-    function save() {
-      if (!job || !job.rec) return;
-      var rec = job.rec, nameEl = document.getElementById('lab-save-name'); if (nameEl && nameEl.value.trim()) rec.name = nameEl.value.trim().slice(0, 60);
+    function save(Jx) {
+      var JJ = Jx || job; if (!JJ || !JJ.rec) return false;
+      var rec = JJ.rec, nameEl = Jx ? null : document.getElementById('lab-save-name'); if (nameEl && nameEl.value.trim()) rec.name = nameEl.value.trim().slice(0, 60);
       if (list().length >= L.MAX_PORTFOLIOS) { X.toast('En fazla ' + L.MAX_PORTFOLIOS + ' portföy kaydedilebilir; eskilerden birini sil.'); return; }
       var id = rec.id;
-      det[id] = { V: job.V, at: Date.now(), usd: job.usd, bt: job.bt, corr: job.corr, corrNames: job.corrNames, pf: job.pf };
+      det[id] = { V: JJ.V, at: Date.now(), usd: JJ.usd, bt: JJ.bt, corr: JJ.corr, corrNames: JJ.corrNames, pf: JJ.pf };
       var ok = X.mutate(function (s) { s.labPortfolios = Array.isArray(s.labPortfolios) ? s.labPortfolios : []; s.labPortfolios.push(JSON.parse(JSON.stringify(rec))); }, '"' + rec.name + '" kaydedildi (sanal portföy — gerçek varlıklarına dokunulmadı).');
-      if (ok) { job = null; location.hash = '#analiz/portfoylerim/' + id; }
+      if (ok) { if (!Jx || Jx === job) job = null; location.hash = '#analiz/portfoylerim/' + id; }
+      return !!ok;
     }
 
     /* ---------- Takip: güncelle / yeniden analiz ---------- */
@@ -484,6 +487,7 @@
       if (PUI && PUI.onChange(el)) return true;
       return false;
     }
-    return { builderPage: builderPage, listPage: listPage, detailPage: detailPage, actions: actions, onChange: onChange, report: report, refreshOne: refreshOne, filters: function () { return F; }, job: function () { return job; } };
+    return { quickBuild: function (o) { return new Promise(function (res) { create({ silent: true, f: o.f, amountK: o.amountK, name: o.name, onStep: o.onStep, onDone: res }); }); }, adopt: function (J) { if (J && J.rec) { job = J; if (J.f) { F = L.cleanFilters(J.f); saveF(); } } }, saveJob: function (J) { return save(J); }, isSaved: function (id) { return !!byId(id); },
+      builderPage: builderPage, listPage: listPage, detailPage: detailPage, actions: actions, onChange: onChange, report: report, refreshOne: refreshOne, filters: function () { return F; }, job: function () { return job; } };
   };
 })();

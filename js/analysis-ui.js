@@ -773,6 +773,6 @@
     function setHub(h) { hubUI = h; }
     function health() { try { var inp = healthInput(); return inp ? AN.health(inp) : null; } catch (e) { return null; } }
     document.addEventListener('change', function (e) { var el = e.target; if (el && el.dataset && el.dataset.asrv) { srvUi[el.dataset.asrv] = el.value; X.render(); } });
-    return { setToday: function (t) { TUIx = t; }, refreshLab: function (id) { return LUI && LUI.refreshOne ? LUI.refreshOne(id) : Promise.resolve(); }, halalOverride: halalOverride, twelveKey: twelveKey, setHub: setHub, health: health, render: render, homeCard: homeCard, actions: actions, onChange: onLabChange, onSubmit: onSubmit, afterRender: afterRender, startAlerts: startAlerts, checkAlerts: checkAlerts, keyOfAsset: keyOfAsset, halalFor: halalFor, open: open, _cache: cacheA, _sums: sums };
+    return { lab: function () { return LUI; }, setToday: function (t) { TUIx = t; }, refreshLab: function (id) { return LUI && LUI.refreshOne ? LUI.refreshOne(id) : Promise.resolve(); }, halalOverride: halalOverride, twelveKey: twelveKey, setHub: setHub, health: health, render: render, homeCard: homeCard, actions: actions, onChange: onLabChange, onSubmit: onSubmit, afterRender: afterRender, startAlerts: startAlerts, checkAlerts: checkAlerts, keyOfAsset: keyOfAsset, halalFor: halalFor, open: open, _cache: cacheA, _sums: sums };
   };
 })();

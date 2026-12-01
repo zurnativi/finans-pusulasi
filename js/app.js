@@ -1,7 +1,7 @@
 /* app.js — Arayüz. Hesaplar calc.js'te, para işlemleri money.js'te (tam sayı kuruş). */
 (function () {
   'use strict';
-  var M = window.Money, C = window.Calc, L = window.Ledger, P = window.ImportParse, S = window.Sample, Store = window.Store, AI = window.AI, PF = window.Portfolio, PUI = null, AUI = null, TUI = null, CD = window.ChartData, CH = window.Charts || null, SUI = null, HUI = null, RUI = null, SM = window.SyncMerge, CB = window.CryptoBox;
+  var M = window.Money, C = window.Calc, L = window.Ledger, P = window.ImportParse, S = window.Sample, Store = window.Store, AI = window.AI, PF = window.Portfolio, PUI = null, AUI = null, TUI = null, CD = window.ChartData, CH = window.Charts || null, SUI = null, HUI = null, RUI = null, SM = window.SyncMerge, CB = window.CryptoBox, ACC = null;
   var PD = window.PersonalData || null, PDui = null, AP = window.AutoPrice || null, APui = null;
   var txEdit = null, trEdit = null, state = null, lastSaved = null, undoStack = null, aiCfg = Store.loadAi(), chatLog = [], review = null, tab = 'ozet';
   var $ = function (sel, el) { return (el || document).querySelector(sel); };
@@ -117,7 +117,7 @@
     recordNw();
     try { if (!(opts && opts.noStamp) && lastSaved && SM) SM.stamp(lastSaved, state, Date.now()); else if (SM) SM.stamp(null, state, Date.now()); } catch (e) { console.error(e); }
     lastSaved = JSON.parse(JSON.stringify(state));
-    return Store.save(state).then(function () { if (SUI) SUI.onSaved(); }, function (e) { toast('Kaydedilemedi! Tarayıcı depolaması dolu veya kapalı olabilir: ' + e.message); });
+    return Store.save(state).then(function () { if (SUI) SUI.onSaved(); if (ACC) { try { ACC.onSaved(); } catch (e) { console.error(e); } } }, function (e) { toast('Kaydedilemedi! Tarayıcı depolaması dolu veya kapalı olabilir: ' + e.message); });
   }
   /* Eşitlemeden gelen yeni hâl: olduğu gibi al, damgalama */
   function replaceState(ns) { state = ns; persist({ noStamp: true }); setView(state.settings.view || 'simple'); render(); }
@@ -170,12 +170,14 @@
   function renderDashboard() {
     var an = analyzeNow(), b = an.budget, a = an.assets, em = an.emergency, g = an.goal, plan = an.plan;
     var noData = !state.incomes.length && !state.expenses.length && !state.assets.length && !state.accounts.length;
+    if (ACC && ACC.wantsWelcome()) { try { return ACC.welcomePage(); } catch (e) { console.error(e); } } // v8.12.0: yeni hesap — hoş geldin paneli + profilden hazır portföyler
+    var accTop = ''; if (ACC) { try { accTop = ACC.homeTop(); } catch (e) { console.error(e); } }
     if (noData) {
-      return '<h1>Hoş geldin</h1><div class="card"><p>Henüz veri yok. Başlamak için gelir ve giderlerini, sonra birikimlerini gir. İstersen önce örnek veriyle sistemi tanı.</p>' +
+      return accTop + '<h1>Hoş geldin</h1><div class="card"><p>Henüz veri yok. Başlamak için gelir ve giderlerini, sonra birikimlerini gir. İstersen önce örnek veriyle sistemi tanı.</p>' +
         '<div class="row"><a class="btn primary" href="#butce">Gelir ve gider gir</a><a class="btn" href="#portfoy/varliklar">Birikimlerimi gir</a><a class="btn" href="#veri">Belgeden aktar</a><button class="btn" data-act="load-example">Örnek veriyi yükle</button></div></div>';
     }
     var ex = extraActions(), acts = ex.filter(function (x) { return x.level === 'danger'; }).concat(C.actions(an), ex.filter(function (x) { return x.level !== 'danger'; }));
-    var h = '<h1>Ana sayfa <span class="muted" style="font-size:.9rem;font-weight:400">— ' + esc(ymLabel(an.nowYm)) + '</span></h1>';
+    var h = accTop + '<h1>Ana sayfa <span class="muted" style="font-size:.9rem;font-weight:400">— ' + esc(ymLabel(an.nowYm)) + '</span></h1>';
     if (TUI) h += TUI.homeCard(); // v8.11.0: bugün ne yapmalıyım?
     // 1) Önce görseller: net varlık eğrisi + birikim halkası, üç alan kartı
     if (HUI) h += HUI.homeCards();
@@ -1247,7 +1249,7 @@
 
     function renderSettings() {
     var st = state.settings, sc = st.scenarios;
-    var h = '<h1>Ayarlar ve yedek</h1><div class="grid two"><section class="card"><h2>Yedekleme ' + tip('Verilerin sadece bu tarayıcıda durur. Tarayıcı verisini silersen veya başka cihaza geçersen kaybolmaması için düzenli yedek al.') + '</h2>' +
+    var h = '<h1>Ayarlar ve yedek</h1>' + (ACC ? '<div class="grid two acct-setgrid">' + ACC.settingsCards() + '</div>' : '') + '<div class="grid two"><section class="card"><h2>Yedekleme ' + tip('Verilerin sadece bu tarayıcıda durur. Tarayıcı verisini silersen veya başka cihaza geçersen kaybolmaması için düzenli yedek al.') + '</h2>' +
       '<p>Son kayıt: <b>' + (state.updatedAt ? new Date(state.updatedAt).toLocaleString('tr-TR') : '—') + '</b></p>' +
       '<div class="row"><button class="btn primary" data-act="export">Yedek indir (.json)</button><button class="btn" data-act="import">Yedekten geri yükle</button><input type="file" id="backup-in" accept=".json,application/json" hidden>' +
       '<button class="btn" data-act="export-csv">İşlemleri Excel/CSV olarak indir</button></div>' +
@@ -2200,6 +2202,14 @@
       state: function () { return state; }, mutate: mutate, render: function () { if (state) render(); }, toast: toast, esc: esc, tip: tip, today: today, dateLabel: dateLabel, tab: function () { return tab; },
       replaceState: replaceState, restoreState: restoreState, download: function (n, t) { Store.download(n, t); }, busyToast: function (m) { toast(m); }
     });
+    // v8.12.0: kullanıcı hesabı (Supabase) — isteğe bağlı; misafir kullanım aynen sürer
+    if (window.AccountUI && window.Account) {
+      try {
+        ACC = window.AccountUI({ state: function () { return state; }, replaceState: replaceState, replaceFresh: function (obj, msg) { return resetAll(obj, msg); }, render: function () { if (state) render(); }, toast: toast, esc: esc, tip: tip, tab: function () { return tab; },
+          S: S, SM: SM, loadScript: loadScript, aui: function () { return AUI; }, snapshot: function (r) { return SUI && SUI.snapshot ? SUI.snapshot(r) : Promise.resolve(); },
+          addSnapshot: function (obj, r) { return Store.addSnapshot(obj, r, SM ? SM.counts(obj) : null).catch(function (e) { console.error(e); }); } });
+      } catch (e) { console.error(e); ACC = null; }
+    }
     APui = AP ? AP.create({ state: function () { return state; }, mutate: mutate, render: function () { if (state) render(); }, toast: toast, esc: esc, tl: tl, today: today, dateLabel: dateLabel, afterApply: function () { try { if (recordNw()) persist(); } catch (e) { console.error(e); } } }) : null;
     PDui = PD ? PD.ui({ state: function () { return state; }, restoreState: restoreState, snapshot: SUI.snapshot, toast: toast, esc: esc }) : null;
     // Kilit: kilit açıksa (veya veri diskte şifreliyse) önce PIN sorulur; anahtar yalnızca bellekte tutulur
@@ -2252,6 +2262,7 @@
       maybeNotify();
       if (HUI) HUI.start();
       SUI.start();
+      if (ACC) { try { ACC.start(); } catch (e) { console.error(e); } }
       // v8.7.2: tek seferlik yerleşik düzenleme (her cihazda; önce otomatik kopya, Geri al)
       if (window.Migrate) { try { window.Migrate.start({ state: function () { return state; }, mutate: mutate, resetAll: resetAll, toast: toast, uid: S.uid, snapshot: function (r) { return SUI && SUI.snapshot ? SUI.snapshot(r) : Promise.resolve(); } }); } catch (e) { console.error(e); } }
       // v8.3: sitedeki şifreli kişisel veri paketi varsa ve bu cihazda yalnızca örnek/boş veri varsa şifre sor (dosya yüklemek gerekmez)

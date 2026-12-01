@@ -6,11 +6,11 @@
  * - Yeni sürüm kendiliğinden devreye girmez; sayfa "Yeni sürüm hazır" der, kullanıcı onaylayınca geçilir.
  * Kapsam: dosyanın bulunduğu klasör (GitHub Pages alt yolu /finans-pusulasi/ dahil) — tüm yollar göreli.
  */
-var VERSION = '8.11.0';
+var VERSION = '8.12.0';
 var CACHE = 'fp-shell-' + VERSION;
 var Q = '?v=' + VERSION;
 var SHELL = ['./', 'index.html', 'css/style.css' + Q, 'vendor/echarts.min.js'].concat(
-  ['money', 'calc', 'ledger', 'cash', 'importparse', 'portfolio', 'prices', 'alerts', 'stops', 'sessions', 'sample', 'cryptobox', 'syncmerge', 'sync', 'lock', 'store', 'ai', 'chartdata', 'charts', 'ta', 'structure', 'mdata', 'analysis', 'lab', 'snapshot', 'labellayout', 'tachart', 'portfolio-ui', 'perf', 'perf-ui', 'scen', 'decide', 'today-ui', 'perf-worker', 'lab-ui', 'analysis-ui', 'security-ui', 'personal', 'autoprice', 'history', 'newsrules', 'news', 'events', 'notify', 'mood', 'freshness', 'hubdata', 'inbox', 'bgwatch', 'bgwatch-ui', 'migrate', 'report', 'reportdata', 'reportexport', 'reports-ui', 'hub-ui', 'help', 'app']
+  ['money', 'calc', 'ledger', 'cash', 'importparse', 'portfolio', 'prices', 'alerts', 'stops', 'sessions', 'sample', 'cryptobox', 'syncmerge', 'sync', 'lock', 'store', 'ai', 'chartdata', 'charts', 'ta', 'structure', 'mdata', 'analysis', 'lab', 'snapshot', 'labellayout', 'tachart', 'portfolio-ui', 'perf', 'perf-ui', 'scen', 'decide', 'today-ui', 'perf-worker', 'lab-ui', 'analysis-ui', 'security-ui', 'personal', 'autoprice', 'history', 'newsrules', 'news', 'events', 'notify', 'mood', 'freshness', 'hubdata', 'inbox', 'bgwatch', 'bgwatch-ui', 'migrate', 'report', 'reportdata', 'reportexport', 'reports-ui', 'hub-ui', 'help', 'account', 'account-ui', 'app']
     .map(function (n) { return 'js/' + n + '.js' + Q; }));
 
 // v8.7.1: yeni sürüm kendiliğinden devreye girer (skipWaiting); sayfa, kullanıcı bir şey yazmıyorsa kendini yeniler, yazıyorsa "Yenile" sorar. Veriler (IndexedDB) etkilenmez.

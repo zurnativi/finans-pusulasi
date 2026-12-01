@@ -855,6 +855,13 @@
                                                       r8110.forEach(function (r) { console.log((r.ok ? '✓ ' : '✗ ') + r.name + (r.ok ? '' : '  → ' + r.err)); });
                                                       console.log('\n' + p8110 + '/' + r8110.length + ' v8.11.0 testi geçti · toplam ' + (passed + p5 + p6 + p7 + p71 + p8 + p81 + p82 + p83 + p84 + p85 + p86 + p861 + p87 + p871 + p872 + p873 + p874 + p875 + p880 + p881 + p882 + p890 + p891 + p8100 + p8110) + '/' + (results.length + r5.length + r6.length + r7.length + r71.length + r8.length + r81.length + r82.length + r83.length + r84.length + r85.length + r86.length + r861.length + r87.length + r871.length + r872.length + r873.length + r874.length + r875.length + r880.length + r881.length + r882.length + r890.length + r891.length + r8100.length + r8110.length));
                                                       if (p8110 !== r8110.length) process.exit(1);
+                                                      console.log('\n— v8.12.0 (Kullanıcı hesabı, bulut eşitleme, yatırımcı profili) —');
+                                                      return require('./run-tests-v8120.js').run().then(function (r8120) {
+                                                        var p8120 = r8120.filter(function (r) { return r.ok; }).length;
+                                                        r8120.forEach(function (r) { console.log((r.ok ? '✓ ' : '✗ ') + r.name + (r.ok ? '' : '  → ' + r.err)); });
+                                                        console.log('\n' + p8120 + '/' + r8120.length + ' v8.12.0 testi geçti · toplam ' + (passed + p5 + p6 + p7 + p71 + p8 + p81 + p82 + p83 + p84 + p85 + p86 + p861 + p87 + p871 + p872 + p873 + p874 + p875 + p880 + p881 + p882 + p890 + p891 + p8100 + p8110 + p8120) + '/' + (results.length + r5.length + r6.length + r7.length + r71.length + r8.length + r81.length + r82.length + r83.length + r84.length + r85.length + r86.length + r861.length + r87.length + r871.length + r872.length + r873.length + r874.length + r875.length + r880.length + r881.length + r882.length + r890.length + r891.length + r8100.length + r8110.length + r8120.length));
+                                                        if (p8120 !== r8120.length) process.exit(1);
+                                                      });
                                                     });
                                                   });
                                                 });
