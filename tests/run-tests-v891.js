@@ -1,4 +1,4 @@
-/* v8.9.1 testleri (site denetimi): Türkçe sayı/yüzde biçimi, arka plan gecikme eşiği ve metni, bildirimde aynı olayın tek kayda toplanması,
+/* v8.10.0 testleri (site denetimi): Türkçe sayı/yüzde biçimi, arka plan gecikme eşiği ve metni, bildirimde aynı olayın tek kayda toplanması,
  * bildirim zamanı (olayın kendi zamanı), yardım kutusu eşleşmeleri, duygu durumu metni, ABD hissesi haber grubu, paket yok işareti, sürüm. */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -80,8 +80,8 @@ module.exports.run = function () {
   test('Kişisel paket: çevrimdışıyken istek atılmaz (konsolda ERR_FAILED yok)', function () {
     var src = rd('js/personal.js'); ok(/navigator\.onLine === false\) return Promise\.resolve\(null\)/.test(src));
   });
-  test('Sürüm 8.9.1 her yerde; migrate.js ve arka plan izleme dosyaları bu sürümde değişmedi', function () {
-    var idx = rd('index.html'), sw = rd('sw.js'); eq(IB.APP_VERSION, '8.9.1'); ok(/VERSION = '8\.9\.1'/.test(sw)); ok(idx.indexOf('?v=8.9.0') < 0 && (idx.match(/\?v=8\.9\.1/g) || []).length >= 50);
+  test('Sürüm 8.10.0 her yerde; migrate.js ve arka plan izleme dosyaları bu sürümde değişmedi', function () {
+    var idx = rd('index.html'), sw = rd('sw.js'); eq(IB.APP_VERSION, '8.10.0'); ok(/VERSION = '8\.10\.0'/.test(sw)); ok(idx.indexOf('?v=8.9.0') < 0 && (idx.match(/\?v=8\.10\.0/g) || []).length >= 50);
     ok(/sifirdan-midas-v2-2026-11-25/.test(rd('js/migrate.js')));
   });
   return Promise.resolve(tests.map(function (t) { try { t.fn(); return { name: t.name, ok: true }; } catch (e) { return { name: t.name, ok: false, err: e.message }; } }));

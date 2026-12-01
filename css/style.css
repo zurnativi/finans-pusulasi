@@ -816,3 +816,11 @@ table.pf-heat td.e{background:transparent}
 .pf-g2>section{min-width:0}
 @media (max-width:600px){.pf-ins{grid-template-columns:1fr 1fr}.pf-chead{flex-direction:column;align-items:flex-start}}
 @media print{.pf-sec .seg,.pf-in small{display:none}.pf-sec{break-inside:auto}table.pf-heat td.p,table.pf-heat td.n{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+/* v8.10: Veri raporu */
+.rx-sec{border:1px solid var(--line);border-radius:10px;margin:12px 0;padding:8px 12px}.rx-sec legend{padding:0 6px;font-weight:600}
+.rx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:2px 14px}.rx-grid .chk{display:flex;gap:8px;align-items:center;margin:4px 0}
+.rx-tools{margin-top:6px}.rx-range{margin:10px 0 4px}.rx-btns{margin:12px 0 4px}.rx-btns .btn{min-width:160px;justify-content:center}.rx-status{margin-top:10px}
+.rx-counts{width:100%;border-collapse:collapse}.rx-counts th,.rx-counts td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}.rx-counts .r{text-align:right}
+.rx-teaser{margin:0 0 14px;border-left:4px solid var(--brand)}
+@media (max-width:640px){.rx-grid{grid-template-columns:1fr}.rx-btns .btn{flex:1 1 100%}}

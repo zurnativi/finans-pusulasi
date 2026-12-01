@@ -55,15 +55,61 @@
       }).then(function (rep) { cache[id] = rep; busy[id] = false; X.render(); }, function (e) { busy[id] = false; errs[id] = e.message || String(e); X.render(); });
     }
 
+
+    /* ---------- Veri raporu (v8.10): tüm veriyi PDF / Excel olarak dışa aktar (salt okunur) ---------- */
+    var RD = window.ReportData, RE = window.ReportExport, rx = { sel: null, from: '', to: '', busy: null, msg: null, tone: 'info' };
+    function rxSel() { if (!rx.sel) { rx.sel = {}; RD.SECTIONS.forEach(function (s) { rx.sel[s[0]] = true; }); } return rx.sel; }
+    function rxData() { return RD.build(st(), { today: X.today(), version: window.Inbox ? window.Inbox.APP_VERSION : '', sections: rxSel(), from: rx.from || null, to: rx.to || null }); }
+    function dataTeaser() { return '<section class="card rx-teaser no-print"><h2>📦 Veri raporu: tüm verini PDF ve Excel olarak indir</h2><p class="hint">Varlıklar, hangi varlık ne zaman alındı/satıldı, kâr/zarar, bütçe ve kayıtlı portföyler; grafikli ve renkli, yedek gibi.</p><a class="btn primary" href="#raporlar/veri-raporu">Veri raporunu aç</a></section>'; }
+    function rxCounts(d) {
+      var T = d.tables, rows = [['Alım-satım işlemi', T.trades.rows.length], ['Açık pozisyon', T.acik.rows.length], ['Kapanan pozisyon', T.kapanan.rows.length], ['Varlık (gerçekleşen K/Z satırı)', T.varlik.rows.length], ['Ay (gerçekleşen K/Z)', T.aylik.rows.length], ['Gelir-gider işlemi', T.islemGG.rows.length], ['Hesap', T.hesap.rows.length], ['Sanal portföy', T.sanal.rows.length], ['Hedef', T.hedef.rows.length], ['Fiyat uyarısı', T.uyari.rows.length]];
+      return '<div class="table-wrap"><table class="rx-counts"><caption class="sr-only">Rapora girecek kayıt sayıları</caption><thead><tr><th scope="col">Kayıt</th><th scope="col" class="r">Adet</th></tr></thead><tbody>' + rows.map(function (r) { return '<tr><td>' + esc(r[0]) + '</td><td class="r num">' + r[1] + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+        '<p class="hint">Kapanan pozisyonlar ' + esc(RE.money(d.meta.recon.closedRealizedTL)) + ' · açık pozisyonlarda gerçekleşen ' + esc(RE.money(d.meta.recon.openRealizedTL)) + ' · toplam gerçekleşen ' + esc(RE.money(d.meta.recon.realizedTL)) + ' (sitedeki rakamlarla aynı).</p>';
+    }
+    function renderDataReport() {
+      if (!RD || !RE) return '<p class="muted">Veri raporu yüklenemedi.</p>';
+      var sel = rxSel(), d = rxData();
+      var h = '<section class="card" id="rx-card"><h2>Veri raporu (PDF ve Excel)</h2>' +
+        '<p>Sitedeki bilgileri tek dosyada toplar: güncel varlıklar, tüm alım-satımlar (tarih, adet, fiyat, komisyon), açık ve kapanan pozisyonlar (alış/satış tarihi, kâr/zarar), bütçe, hesaplar, kayıtlı <b>sanal</b> portföyler, hedefler ve uyarılar. Dosya <b>bu cihazda</b> üretilir; veri dışarı gönderilmez. Gerçek verilerine <b>dokunulmaz</b>.</p>' +
+        '<fieldset class="rx-sec"><legend>Rapora girecek bölümler</legend><div class="rx-grid">' + RD.SECTIONS.map(function (s) { return '<label class="chk"><input type="checkbox" data-rx-sec="' + s[0] + '"' + (sel[s[0]] ? ' checked' : '') + (s[2] ? ' disabled' : '') + '> ' + esc(s[1]) + (s[2] ? ' <span class="hint">(her zaman)</span>' : '') + '</label>'; }).join('') + '</div>' +
+        '<div class="row rx-tools"><button type="button" class="btn small" data-act="rx-all" data-v="1">Hepsini seç</button> <button type="button" class="btn small" data-act="rx-all" data-v="0">Hiçbirini seçme</button></div></fieldset>' +
+        '<div class="flt rx-range"><label>Başlangıç tarihi (isteğe bağlı)<input type="date" id="rx-from" value="' + esc(rx.from) + '"></label><label>Bitiş tarihi (isteğe bağlı)<input type="date" id="rx-to" value="' + esc(rx.to) + '"></label></div>' +
+        '<p class="hint">Tarih aralığı alım-satımları, kapanan pozisyonları, aylık özetleri ve bütçe işlemlerini süzer; güncel varlıklar ve göstergeler her zaman bugünün durumudur.</p>' +
+        '<div class="row rx-btns"><button type="button" class="btn primary" data-act="rx-pdf"' + (rx.busy ? ' disabled' : '') + '>📄 PDF indir</button> <button type="button" class="btn primary" data-act="rx-xlsx"' + (rx.busy ? ' disabled' : '') + '>📊 Excel indir</button></div>' +
+        '<div id="rx-status" class="notice ' + rx.tone + ' rx-status" role="status" aria-live="polite"' + (rx.msg ? '' : ' hidden') + '>' + esc(rx.msg || '') + '</div></section>' +
+        '<section class="card" id="rx-prev-card"><h2>Rapora girecek veriler</h2><div id="rx-prev">' + rxCounts(d) + '</div></section>';
+      return h;
+    }
+    function rxStatus(msg, tone) { rx.msg = msg; rx.tone = tone || 'info'; var el = document.getElementById('rx-status'); if (el) { el.hidden = !msg; el.className = 'notice ' + rx.tone + ' rx-status'; el.textContent = msg || ''; } }
+    function rxReadForm() {
+      var f = document.getElementById('rx-from'), t = document.getElementById('rx-to'); if (f) rx.from = f.value || ''; if (t) rx.to = t.value || '';
+      var sel = rxSel(); Array.prototype.forEach.call(document.querySelectorAll('[data-rx-sec]'), function (c) { sel[c.dataset.rxSec] = c.checked; });
+    }
+    function rxRun(kind) {
+      if (rx.busy) return; rxReadForm();
+      if (rx.from && rx.to && rx.from > rx.to) { rxStatus('Başlangıç tarihi bitiş tarihinden sonra olamaz.', 'danger'); return; }
+      rx.busy = kind; Array.prototype.forEach.call(document.querySelectorAll('[data-act=rx-pdf],[data-act=rx-xlsx]'), function (b) { b.disabled = true; });
+      rxStatus((kind === 'pdf' ? 'PDF' : 'Excel') + ' hazırlanıyor… (grafikler çiziliyor)', 'info');
+      var data; try { data = rxData(); } catch (e) { rx.busy = null; rxStatus('Rapor verisi hazırlanamadı: ' + e.message, 'danger'); X.render(); return; }
+      RE.generate(kind, data).then(function (r) { RE.download(r.blob, r.name); rxStatus('Hazır: ' + r.name + ' (' + Math.max(1, Math.round(r.blob.size / 1024)) + ' KB) indirildi.', 'ok'); X.toast('Rapor indirildi'); })
+        .catch(function (e) { rxStatus('Rapor üretilemedi: ' + (e && e.message || e) + '. Çevrimdışıysan rapor kütüphanesi ilk kullanımda internet ister.', 'danger'); })
+        .then(function () { rx.busy = null; Array.prototype.forEach.call(document.querySelectorAll('[data-act=rx-pdf],[data-act=rx-xlsx]'), function (b) { b.disabled = false; }); });
+    }
+    document.addEventListener('change', function (e) {
+      var t = e.target; if (!t || !(t.id === 'rx-from' || t.id === 'rx-to' || (t.dataset && t.dataset.rxSec)) || X.tab() !== 'raporlar') return;
+      rxReadForm(); var el = document.getElementById('rx-prev'); if (el && RD) { try { el.innerHTML = rxCounts(rxData()); } catch (er) { /* */ } }
+    });
+
     /* ---------- sayfa ---------- */
     function render() {
-      var sub = decodeURIComponent(X.sub() || ''), h = '<h1>Raporlar</h1>' + X.subtabs('raporlar', [['', 'Son raporlar'], ['stop', 'Zarar durdur (stop)'], ['saatler', 'Rapor saatleri ve kurulum']]);
+      var sub = decodeURIComponent(X.sub() || ''), h = '<h1>Raporlar</h1>' + X.subtabs('raporlar', [['', 'Son raporlar'], ['veri-raporu', 'Veri raporu (PDF · Excel)'], ['stop', 'Zarar durdur (stop)'], ['saatler', 'Rapor saatleri ve kurulum']]);
       if (!srv.tried) loadServer().then(function () { if (X.tab() === 'raporlar') X.render(); });
+      if (sub === 'veri-raporu') return h + renderDataReport();
       if (sub === 'stop') return h + renderStops();
       if (sub === 'saatler') return h + renderSchedule();
       var slot = SS.parseId(sub);
       if (slot) return h + renderReportFor(slot);
-      return h + renderLatest(/^(bist|us|crypto)$/.test(sub) ? sub : null);
+      return h + dataTeaser() + renderLatest(/^(bist|us|crypto)$/.test(sub) ? sub : null);
     }
     function renderLatest(pick) {
       var held = heldMarkets(), list = ['bist', 'us', 'crypto'].filter(function (m) { return held[m]; }), now = Date.now();
@@ -306,6 +352,8 @@
     function onClick(act, t) {
       var A = {
         'rp-print': function () { window.print(); },
+        'rx-pdf': function () { rxRun('pdf'); }, 'rx-xlsx': function () { rxRun('xlsx'); },
+        'rx-all': function () { var on = t.dataset.v === '1', sel = rxSel(); RD.SECTIONS.forEach(function (x) { sel[x[0]] = x[2] ? true : on; }); var f = document.getElementById('rx-from'), q = document.getElementById('rx-to'); if (f) rx.from = f.value || ''; if (q) rx.to = q.value || ''; X.render(); },
         'rp-gen': function () { var sl = SS.parseId(t.dataset.id); if (sl) { delete cache[sl.id]; errs[sl.id] = null; generate(sl); } },
         'rp-st-edit': function () { edit = edit === t.dataset.id ? null : t.dataset.id; X.render(); var el = document.getElementById('rp-st-p'); if (el) el.focus(); },
         'rp-st-cancel': function () { edit = null; X.render(); },

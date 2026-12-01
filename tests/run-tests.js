@@ -843,6 +843,13 @@
                                                   r891.forEach(function (r) { console.log((r.ok ? '✓ ' : '✗ ') + r.name + (r.ok ? '' : '  → ' + r.err)); });
                                                   console.log('\n' + p891 + '/' + r891.length + ' v8.9.1 testi geçti · toplam ' + (passed + p5 + p6 + p7 + p71 + p8 + p81 + p82 + p83 + p84 + p85 + p86 + p861 + p87 + p871 + p872 + p873 + p874 + p875 + p880 + p881 + p882 + p890 + p891) + '/' + (results.length + r5.length + r6.length + r7.length + r71.length + r8.length + r81.length + r82.length + r83.length + r84.length + r85.length + r86.length + r861.length + r87.length + r871.length + r872.length + r873.length + r874.length + r875.length + r880.length + r881.length + r882.length + r890.length + r891.length));
                                                   if (p891 !== r891.length) process.exit(1);
+                                                  console.log('\n— v8.10.0 (Veri raporu: PDF + Excel dışa aktarma) —');
+                                                  return require('./run-tests-v8100.js').run().then(function (r8100) {
+                                                    var p8100 = r8100.filter(function (r) { return r.ok; }).length;
+                                                    r8100.forEach(function (r) { console.log((r.ok ? '✓ ' : '✗ ') + r.name + (r.ok ? '' : '  → ' + r.err)); });
+                                                    console.log('\n' + p8100 + '/' + r8100.length + ' v8.10.0 testi geçti · toplam ' + (passed + p5 + p6 + p7 + p71 + p8 + p81 + p82 + p83 + p84 + p85 + p86 + p861 + p87 + p871 + p872 + p873 + p874 + p875 + p880 + p881 + p882 + p890 + p891 + p8100) + '/' + (results.length + r5.length + r6.length + r7.length + r71.length + r8.length + r81.length + r82.length + r83.length + r84.length + r85.length + r86.length + r861.length + r87.length + r871.length + r872.length + r873.length + r874.length + r875.length + r880.length + r881.length + r882.length + r890.length + r891.length + r8100.length));
+                                                    if (p8100 !== r8100.length) process.exit(1);
+                                                  });
                                                 });
                                               });
                                             });
