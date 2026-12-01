@@ -7,9 +7,9 @@
  * - Sanal alım: tutar girildiyse oluşturma anındaki fiyattan "almış gibi" adet/maliyet; bölgede olmayanlar için bekleyen nakit/emir.
  * - Takip: değerleme, kâr/zarar, bekleyen emirlerin günlük mumlarla dolması, stop/hedef olayları, yeniden dengeleme, portföy skoru. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./analysis.js'), require('./ta.js'));
-  else root.Lab = factory(root.Analysis, root.TA);
-})(typeof self !== 'undefined' ? self : this, function (AN, TA) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./analysis.js'), require('./ta.js'), require('./cash.js'));
+  else root.Lab = factory(root.Analysis, root.TA, root.Cash);
+})(typeof self !== 'undefined' ? self : this, function (AN, TA, CASH) {
   'use strict';
   function num(x) { return typeof x === 'number' && isFinite(x); }
   function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
@@ -334,7 +334,7 @@
 
   /* ---------- Değerleme ---------- */
   // quotes: { key: { price (yerel para), at } }, usdtry: güncel USD/TL
-  function valuate(P, quotes, usdtry) {
+  function valuate(P, quotes, usdtry, rates) {
     quotes = quotes || {}; var rows = [], heldK = 0, costK = 0, pendK = 0, modelRet = 0, modelW = 0, missing = [];
     (P.positions || []).forEach(function (p) {
       var q = quotes[p.key], price = q && num(q.price) ? q.price : null, pTL = price != null ? toTL(price, p.cur, usdtry) : null, r = { key: p.key, price: price, priceTL: pTL, at: q && q.at };
@@ -348,10 +348,12 @@
       if (p.status === 'held' && r.valueK != null) r.distStop = p.entry && num(p.entry.stop) && price ? price / p.entry.stop - 1 : null;
       rows.push(r);
     });
-    var cashK = P.cashK || 0, totalK = P.amountK ? heldK + pendK + cashK : null, pnlK = P.amountK ? totalK - P.amountK : null;
-    var heldCash = (P.positions || []).filter(function (p) { return p.status === 'cash'; }).reduce(function (s, p) { return s + p.budgetK; }, 0);
-    if (P.amountK) { totalK = heldK + pendK + cashK; pnlK = totalK - P.amountK; void heldCash; }
-    return { rows: rows, heldK: heldK, costK: costK, pendingK: pendK, cashK: cashK, totalK: totalK, pnlK: pnlK, pnlPct: P.amountK && pnlK != null ? pnlK / P.amountK : null,
+    // v8.11.0: döviz nakdi (USD/EUR) güncel kurla değerlenir; kur farkı K/Z'ye girer. Kuru olmayan döviz nakdi maliyetiyle sayılır ve eksik listesine yazılır.
+    var fxv = CASH ? CASH.vFxValue(P, Object.assign({}, usdtry ? { USD: { rate: Math.round(usdtry * 100) } } : {}, rates || {})) : { valueK: 0, missing: [], rows: [] };
+    var fxK = fxv.valueK + fxv.rows.filter(function (r) { return r.valueK == null; }).reduce(function (t, r) { return t + r.costK; }, 0);
+    var cashTL = P.cashK || 0, cashK = cashTL + fxK, totalK = P.amountK ? heldK + pendK + cashK : null, pnlK = P.amountK ? totalK - P.amountK : null;
+    var cashShare = P.amountK && totalK > 0 ? (cashK + pendK) / totalK : null;
+    return { rows: rows, heldK: heldK, costK: costK, pendingK: pendK, cashK: cashK, cashTlK: cashTL, cashFxK: fxK, cashFx: fxv.rows, fxMissing: fxv.missing, cashShare: cashShare, totalK: totalK, pnlK: pnlK, pnlPct: P.amountK && pnlK != null ? pnlK / P.amountK : null,
       heldPnlK: heldK - costK, heldPnlPct: costK ? (heldK - costK) / costK : null, modelRet: modelW ? modelRet / 10000 : null, modelCover: modelW / 10000, missing: missing };
   }
 
@@ -393,6 +395,9 @@
   // inp: { positions:[{weightBp, score, liq, halal, entry, cls}], cashBp, risk:{vol, mdd, nEffCorr}|null, profileRisk }
   function portfolioScore(inp) {
     var P = (inp.positions || []).filter(function (p) { return p.weightBp > 0; }), W = P.reduce(function (s, p) { return s + p.weightBp; }, 0), S = {};
+    // v8.11.0: nakit oynaklık/düşüş taşımaz: portföyün nakit payı kadar risk azalır (çarpan 1 − nakit payı); likidite ve helal hesabında nakit tam uygun/likit sayılır
+    var cs = num(inp.cashShare) ? clamp(inp.cashShare, 0, 0.95) : 0, riskIn = inp.risk && cs > 0 ? Object.assign({}, inp.risk, { vol: num(inp.risk.vol) ? inp.risk.vol * (1 - cs) : inp.risk.vol, mdd: num(inp.risk.mdd) ? inp.risk.mdd * (1 - cs) : inp.risk.mdd }) : inp.risk;
+    inp = Object.assign({}, inp, { risk: riskIn }); var csNote = cs > 0 ? ' · nakit payı %' + Math.round(cs * 100) + ' ile azaltıldı' : '';
     function put(k, v, ev) { S[k] = { k: k, label: PSCORE_LABEL[k], w: PSCORE_W[k], score: v == null ? null : Math.round(clamp(v, 0, 100)), ev: ev }; }
     if (W > 0) {
       var sw = 0, ss = 0; P.forEach(function (p) { if (num(p.score)) { sw += p.weightBp; ss += p.weightBp * p.score; } });
@@ -400,8 +405,8 @@
       var hhi = P.reduce(function (s, p) { var w = p.weightBp / W; return s + w * w; }, 0), nEff = 1 / hhi, nUse = inp.risk && num(inp.risk.nEffCorr) ? Math.min(nEff, inp.risk.nEffCorr) : nEff;
       put('diversification', interp(nUse, [[1, 10], [2, 35], [3, 55], [5, 80], [8, 100]]), 'Etkin varlık sayısı ' + r1(nEff) + (inp.risk && num(inp.risk.nEffCorr) ? ' · korelasyona göre ' + r1(inp.risk.nEffCorr) : ' · korelasyon hesaplanmadı'));
       var cap = AN.PROFILE_CAPS[inp.profileRisk || 'medium'];
-      if (inp.risk && num(inp.risk.vol)) put('riskFit', interp(inp.risk.vol / cap.vol, [[0.8, 100], [1, 85], [1.5, 45], [2.2, 10]]), 'Yıllık oynaklık %' + r1(inp.risk.vol * 100) + ' (profil sınırı %' + Math.round(cap.vol * 100) + ')'); else put('riskFit', null, 'Fiyat geçmişi yok');
-      if (inp.risk && num(inp.risk.mdd)) put('drawdown', interp(Math.abs(inp.risk.mdd) / cap.dd, [[0.8, 100], [1, 85], [1.5, 45], [2.2, 10]]), 'Son 1 yılın en büyük düşüşü %' + r1(Math.abs(inp.risk.mdd) * 100) + ' (profil sınırı %' + Math.round(cap.dd * 100) + ')'); else put('drawdown', null, 'Fiyat geçmişi yok');
+      if (inp.risk && num(inp.risk.vol)) put('riskFit', interp(inp.risk.vol / cap.vol, [[0.8, 100], [1, 85], [1.5, 45], [2.2, 10]]), 'Yıllık oynaklık %' + r1(inp.risk.vol * 100) + ' (profil sınırı %' + Math.round(cap.vol * 100) + ')' + csNote); else put('riskFit', null, 'Fiyat geçmişi yok');
+      if (inp.risk && num(inp.risk.mdd)) put('drawdown', interp(Math.abs(inp.risk.mdd) / cap.dd, [[0.8, 100], [1, 85], [1.5, 45], [2.2, 10]]), 'Son 1 yılın en büyük düşüşü %' + r1(Math.abs(inp.risk.mdd) * 100) + ' (profil sınırı %' + Math.round(cap.dd * 100) + ')' + csNote); else put('drawdown', null, 'Fiyat geçmişi yok');
       var nowW = 0, rrs = []; P.forEach(function (p) { var c = p.entry && p.entry.code; if (c === 'now' || c === 'trail') nowW += p.weightBp; if (p.entry && num(p.entry.rrNow)) rrs.push(clamp(p.entry.rrNow, 0, 5)); });
       var rrAvg = rrs.length ? rrs.reduce(function (s, x) { return s + x; }, 0) / rrs.length : null;
       put('timing', interp(nowW / W, [[0, 20], [0.3, 55], [0.5, 75], [0.8, 100]]) * 0.75 + (rrAvg == null ? 15 : interp(rrAvg, [[0.5, 0], [1.5, 15], [3, 25]])), 'Hemen alınabilir pay %' + Math.round(nowW / W * 100) + (rrAvg != null ? ' · ortalama risk/ödül ' + r1(rrAvg) : ''));
@@ -491,7 +496,7 @@
       history: (Array.isArray(x.history) ? x.history : []).filter(function (h) { return h && /^\d{4}-\d{2}-\d{2}$/.test(h.d) && (num(h.v) || num(h.r)); }).slice(-MAX_HISTORY).map(function (h) { return { d: h.d, v: num(h.v) ? Math.round(h.v) : null, r: nOr(h.r) }; }),
       score: x.score && typeof x.score === 'object' ? { total: num(x.score.total) ? x.score.total : null, grade: str(x.score.grade, 2), at: str(x.score.at, 40), parts: Array.isArray(x.score.parts) ? x.score.parts.slice(0, 10).filter(function (p) { return p && typeof p.k === 'string'; }).map(function (p) { return { k: p.k.slice(0, 20), label: str(p.label, 80), w: nOr(p.w, 0), score: nOr(p.score), ev: str(p.ev, 200) }; }) : [], reason: str(x.score.reason, 300), coverage: nOr(x.score.coverage) } : null,
       risk: x.risk && typeof x.risk === 'object' ? { vol: nOr(x.risk.vol), mdd: nOr(x.risk.mdd), var95m: nOr(x.risk.var95m), mddEst: nOr(x.risk.mddEst), nEffCorr: nOr(x.risk.nEffCorr), days: nOr(x.risk.days), cagr: nOr(x.risk.cagr), worst12: nOr(x.risk.worst12), best12: nOr(x.risk.best12), btMdd: nOr(x.risk.btMdd), from: str(x.risk.from, 10), to: str(x.risk.to, 10) } : null,
-      perf: cleanPerf(x.perf),
+      perf: cleanPerf(x.perf), cashLog: CASH ? CASH.cleanVirtual(x).log : [], cashFx: CASH ? CASH.cleanVirtual(x).fx : {},
       notes: Array.isArray(x.notes) ? x.notes.slice(0, 12).map(function (n) { return str(n, 300); }).filter(Boolean) : [], dataNote: str(x.dataNote, 400) };
     var hist = {}; o.history.forEach(function (h) { hist[h.d] = h; }); o.history = Object.keys(hist).sort().map(function (d) { return hist[d]; });
     return o;

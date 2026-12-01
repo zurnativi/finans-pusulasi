@@ -83,12 +83,12 @@
     }
 
     /* ---------- PORTFÖY: alt sayfalar ---------- */
-    var SUBS = [['', 'Genel bakış'], ['varliklar', 'Varlıklar'], ['islemler', 'Alım-satım'], ['dengeleme', 'Dengeleme'], ['getiri', 'Getiri'], ['hedefler', 'Hedefler'], ['risk', 'Risk ve helal'], ['fiyatlar', 'Fiyatlar']];
+    var SUBS = [['', 'Genel bakış'], ['varliklar', 'Varlıklar'], ['islemler', 'Alım-satım'], ['dengeleme', 'Dengeleme'], ['getiri', 'Getiri'], ['hedefler', 'Hedefler'], ['risk', 'Risk ve helal'], ['nakit', 'Nakit'], ['fiyatlar', 'Fiyatlar']];
     function renderPortfolio() {
       var sub = X.sub(), c;
       var h = '<div class="pf"><header class="pf-head"><div><div class="pf-kicker">Portföy</div><h1>Yönetim</h1><div class="hint">Fiyatlar açıkken kendi kendine güncellenir</div></div><div class="pf-actions"><a class="btn small" href="#portfoy/fiyatlar">Fiyatlar</a><a class="btn small primary" href="#portfoy/islemler">İşlem gir</a><button type="button" class="btn small danger" data-act="wipe-holdings">Tüm varlıkları temizle</button></div></header>' + X.subtabs('portfoy', SUBS);
       if (st().isExample) h += '<p class="hint">Örnek portföydeki fiyatlar <b>ÖRNEK</b>tir, gerçek piyasa fiyatı değildir. Gerçek fiyat için Fiyatlar → "Fiyatları güncelle".</p>';
-      var f = { '': pOverview, varliklar: pAssets, islemler: pTrades, dengeleme: pRebalance, getiri: pReturns, hedefler: pGoals, risk: pRisk, fiyatlar: pPrices }[sub] || pOverview;
+      var f = { '': pOverview, varliklar: pAssets, islemler: pTrades, dengeleme: pRebalance, getiri: pReturns, hedefler: pGoals, risk: pRisk, nakit: function () { return X.cashPage ? X.cashPage() : ''; }, fiyatlar: pPrices }[sub] || pOverview;
       function errBox(e) { console.warn(e); return '<div class="notice warn section-err">Bu bölüm gösterilemedi (' + esc(e.message) + '). Verilerin güvende.</div>'; }
       try { c = calc(); } catch (e) { return h + errBox(e) + goalsEditOnly() + '</div>'; }
       try { var html = h + f(c) + '</div>'; setTimeout(autoPrices, 400); return html; } catch (e2) { return h + errBox(e2) + (sub === 'hedefler' || sub === '' || sub === 'dengeleme' ? goalsEditOnly() : '') + '</div>'; }

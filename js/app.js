@@ -1,7 +1,7 @@
 /* app.js — Arayüz. Hesaplar calc.js'te, para işlemleri money.js'te (tam sayı kuruş). */
 (function () {
   'use strict';
-  var M = window.Money, C = window.Calc, L = window.Ledger, P = window.ImportParse, S = window.Sample, Store = window.Store, AI = window.AI, PF = window.Portfolio, PUI = null, AUI = null, CD = window.ChartData, CH = window.Charts || null, SUI = null, HUI = null, RUI = null, SM = window.SyncMerge, CB = window.CryptoBox;
+  var M = window.Money, C = window.Calc, L = window.Ledger, P = window.ImportParse, S = window.Sample, Store = window.Store, AI = window.AI, PF = window.Portfolio, PUI = null, AUI = null, TUI = null, CD = window.ChartData, CH = window.Charts || null, SUI = null, HUI = null, RUI = null, SM = window.SyncMerge, CB = window.CryptoBox;
   var PD = window.PersonalData || null, PDui = null, AP = window.AutoPrice || null, APui = null;
   var txEdit = null, trEdit = null, state = null, lastSaved = null, undoStack = null, aiCfg = Store.loadAi(), chatLog = [], review = null, tab = 'ozet';
   var $ = function (sel, el) { return (el || document).querySelector(sel); };
@@ -176,6 +176,7 @@
     }
     var ex = extraActions(), acts = ex.filter(function (x) { return x.level === 'danger'; }).concat(C.actions(an), ex.filter(function (x) { return x.level !== 'danger'; }));
     var h = '<h1>Ana sayfa <span class="muted" style="font-size:.9rem;font-weight:400">— ' + esc(ymLabel(an.nowYm)) + '</span></h1>';
+    if (TUI) h += TUI.homeCard(); // v8.11.0: bugün ne yapmalıyım?
     // 1) Önce görseller: net varlık eğrisi + birikim halkası, üç alan kartı
     if (HUI) h += HUI.homeCards();
     h += safeSection(function () { return homeHero(an); });
@@ -1906,6 +1907,7 @@
     var act = t.dataset.act;
     if (SUI && SUI.onClick(act, t)) return;
     if (RUI && RUI.onClick(act, t)) return;
+    if (TUI && TUI.onClick(t, e)) return;
     var A = {
       'tx-edit': function () { txEdit = t.dataset.id; render(); var d = $('#txe-desc'); if (d) { d.focus(); d.select(); } },
       'tx-cancel': function () { txEdit = null; render(); },
@@ -2015,6 +2017,7 @@
   function onChange(e) {
     var el = e.target;
     if (SUI && SUI.onChange(el)) return;
+    if (TUI && TUI.onChange(el)) return;
     if (AUI && AUI.onChange && AUI.onChange(el)) return;
     if (PUI.onChange(el)) return;
     if (el.dataset.list && el.dataset.field) return onFieldChange(el);
@@ -2110,6 +2113,7 @@
     if (PUI.onSubmit(e)) return;
     if (AUI && AUI.onSubmit(e)) return;
     if (RUI && RUI.onSubmit(e)) return;
+    if (TUI && TUI.onSubmit(e)) return;
     if (e.target.id === 'tx-form') {
       e.preventDefault();
       var date = P.parseDate($('#tx-date').value), desc = $('#tx-desc').value.trim(), amt = M.parse($('#tx-amt').value), sign = Number($('#tx-type').value);
@@ -2143,6 +2147,7 @@
       loadScript: loadScript, decodeText: decodeText, loadPdfLib: loadPdfLib, pdfText: pdfText, pdfToImages: pdfToImages, readImage: readImage, getOcrWorker: getOcrWorker, ocrRecognize: ocrRecognize,
       aiReady: aiReady, aiCfg: function () { return aiCfg; }, setStatus: setStatus, busy: busy,
       analysisCard: function () { return AUI ? AUI.homeCard() : ''; },
+      cashPage: function () { return TUI ? TUI.cashPage() : ''; },
       priceStatus: function () { return APui ? APui.statusHtml() : ''; }
     });
     if (window.AnalysisUI) AUI = window.AnalysisUI({
@@ -2150,6 +2155,9 @@
       sub: function () { return sub; }, tab: function () { return tab; }, calc: function () { return PUI.calc(); },
       snapshot: function (r) { return SUI && SUI.snapshot ? SUI.snapshot(r) : Promise.resolve(); }
     });
+    if (window.TodayUI && window.Cash && window.Scen && window.Decide && AUI) {
+      try { TUI = window.TodayUI({ state: function () { return state; }, mutate: mutate, render: function () { if (state) render(); }, toast: toast, esc: esc, tip: tip, today: today, calc: function () { return PUI.calc(); }, aui: function () { return AUI; } }); AUI.setToday(TUI); } catch (e) { console.error(e); TUI = null; }
+    }
     if (AUI && AUI.startAlerts) AUI.startAlerts();
     if (window.HubUI && window.News && window.Events && window.Notify && window.Mood && window.HubData) {
       try {

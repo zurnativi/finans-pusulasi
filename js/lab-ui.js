@@ -150,14 +150,14 @@
         var risk = lists.length ? L.riskStats(lists.map(function (x) { return x.slice(-260); }), w) : { error: 'Fiyat geçmişi yok' };
         var bt = lists.length ? AN.backtest(lists.map(function (x) { return x.slice(-756); }), w) : { error: 'Fiyat geçmişi yok' };
         var rk = risk.error ? null : risk;
-        var sc = L.portfolioScore({ positions: scoreInput(draft.positions, function (p) { return p.snap; }), risk: rk, profileRisk: f.risk });
+        var sc = L.portfolioScore({ positions: scoreInput(draft.positions, function (p) { return p.snap; }), risk: rk, profileRisk: f.risk, cashShare: (draft.cashBp || 0) / 10000 });
         var alloc = L.allocate(draft, job.amountK, usd, at);
         var R = {}; if (rk) { R.vol = rk.vol; R.mdd = rk.mdd; R.var95m = rk.var95m; R.mddEst = rk.mddEst; R.nEffCorr = rk.nEffCorr; R.days = rk.days; R.from = rk.from; R.to = rk.to; }
         if (!bt.error) { R.cagr = bt.cagr; R.worst12 = bt.worst12; R.best12 = bt.best12; R.btMdd = bt.mdd; }
         var name = job.name || ('Portföy ' + ymdTR(at).split('-').reverse().join('.') + ' · ' + (L.PROFILES[f.profile] ? L.PROFILES[f.profile].label.split(' ')[0] : 'Özel'));
         var rec = L.makeRecord(draft, alloc, { name: name, at: at, score: { total: sc.total, grade: sc.grade, at: at, parts: sc.parts, reason: sc.reason, coverage: sc.coverage }, risk: R, dataNote: job.dataNote + (usd ? ' · USD/TL ' + fp(usd) : '') });
         var quotes = {}; draft.positions.forEach(function (p) { quotes[p.key] = { price: p.price, at: p.priceAt }; });
-        var V = L.valuate(rec, quotes, usd); L.addHistory(rec, ymdTR(at), V);
+        var V = L.valuate(rec, quotes, usd, (X.state() || {}).rates); L.addHistory(rec, ymdTR(at), V);
         var pf = pfOf(draft.positions, function (p) { return p.series; }, usdSeries, usdMap, usd, draft.cashBp);
         job = { running: false, done: true, pf: pf, rec: rec, bt: bt.error ? null : bt, btErr: bt.error || null, V: V, usd: usd, excluded: draft.excluded, warnings: draft.warnings, info: draft.info, corr: rk ? rk.corr : null, corrNames: withS.map(function (p) { return short(p.name); }), log: job.log };
         X.render();
@@ -196,17 +196,17 @@
             var e = L.entryStatus(sn, sn.price, p.cls); p.entry = { code: e.code, label: e.label, buyLo: e.buyLo, buyHi: e.buyHi, stop: e.stop, t1: e.t1, t2: e.t2, tMain: e.tMain, rrNow: e.rrNow, plan: e.plan, why: e.why };
             var st = L.assetStats(se.bars); p.vol1y = st.vol1y; p.ret1y = st.ret1y;
           });
-          var V = L.valuate(Q, quotes, usd);
+          var V = L.valuate(Q, quotes, usd, (s || {}).rates);
           var withS = Q.positions.filter(function (p) { return series[p.key] && series[p.key].bars.length >= 60; });
           var lists = withS.map(function (p) { return toTLSeries(series[p.key], usdMap); }), w = withS.map(function (p) { return p.weightBp || 1; });
           var rk = lists.length ? L.riskStats(lists.map(function (x) { return x.slice(-260); }), w) : { error: 'yok' };
           var bt = lists.length ? AN.backtest(lists.map(function (x) { return x.slice(-756); }), w) : { error: 'yok' };
-          var sc2 = L.portfolioScore({ positions: scoreInput(Q.positions, function (p) { return snaps[p.key]; }), risk: rk.error ? null : rk, profileRisk: Q.filters.risk });
+          var sc2 = L.portfolioScore({ positions: scoreInput(Q.positions, function (p) { return snaps[p.key]; }), risk: rk.error ? null : rk, profileRisk: Q.filters.risk, cashShare: V.cashShare });
           Q.score = { total: sc2.total, grade: sc2.grade, at: nowIso(), parts: sc2.parts, reason: sc2.reason, coverage: sc2.coverage };
           if (!rk.error) Q.risk = Object.assign({}, Q.risk || {}, { vol: rk.vol, mdd: rk.mdd, var95m: rk.var95m, mddEst: rk.mddEst, nEffCorr: rk.nEffCorr, days: rk.days, from: rk.from, to: rk.to });
           if (!bt.error) Q.risk = Object.assign({}, Q.risk || {}, { cagr: bt.cagr, worst12: bt.worst12, best12: bt.best12, btMdd: bt.mdd });
           L.addHistory(Q, ymdTR(), V); Q.updatedAt = nowIso();
-          D.pf = pfOf(Q.positions, function (p) { return series[p.key]; }, us, usdMap, usd, Q.cashBp);
+          D.pf = pfOf(Q.positions, function (p) { return series[p.key]; }, us, usdMap, usd, V.cashShare != null ? Math.round(V.cashShare * 10000) : Q.cashBp);
           D.V = V; D.usd = usd; D.bt = bt.error ? null : bt; D.corr = rk.error ? null : rk.corr; D.corrNames = withS.map(function (p) { return short(p.name); });
         }, null, { quiet: true });
         D.at = Date.now(); D.autoTried = false; D.fails = fails; D.fills = fills;
@@ -249,7 +249,7 @@
       return h + '</section>';
     }
     function builderPage() {
-      var h = '<section class="card lab-start"><h2>Portföy tutarı ve adı</h2><div class="grid two"><div class="field"><label for="lab-amt">Portföy tutarı (TL) — isteğe bağlı</label><input id="lab-amt" inputmode="decimal" autocomplete="off" placeholder="ör. 100.000 (boş bırakılabilir)" value="' + esc(form.amount) + '"><p class="hint">Yazarsan tutar analiz sonucuna göre varlıklara dağıtılır ve oluşturma anındaki gerçek fiyattan "almış gibi" sanal alım kaydedilir. Boş bırakırsan yalnızca yüzde ağırlıklar (model portföy) çıkar.</p></div>' +
+      var h = '<section class="card lab-start"><h2>Portföy tutarı ve adı</h2><div class="grid two"><div class="field"><label for="lab-amt">Portföy tutarı (TL) — isteğe bağlı</label><input id="lab-amt" inputmode="decimal" autocomplete="off" placeholder="ör. 100.000 (boş bırakılabilir)" value="' + esc(form.amount) + '"><p class="hint">Yazarsan tutar analiz sonucuna göre varlıklara dağıtılır ve oluşturma anındaki gerçek fiyattan "almış gibi" sanal alım kaydedilir. Boş bırakırsan yalnızca yüzde ağırlıklar (model portföy) çıkar.</p>' + (U.cashHint ? U.cashHint() : '') + '</div>' +
         '<div class="field"><label for="lab-name">Portföy adı — isteğe bağlı</label><input id="lab-name" maxlength="60" autocomplete="off" placeholder="ör. Emeklilik, Çocuk birikimi" value="' + esc(form.name) + '"></div></div></section>';
       h += filtersCard();
       var R = L.resolveFilters(F), blocked = R.warnings.some(function (w) { return w.level === 'danger'; });
@@ -369,6 +369,7 @@
           '<div class="kpi card"><div class="label">Bekleyen nakit</div><div class="value">' + (V ? tl(V.pendingK) : '—') + '</div><div class="sub">artan nakit ' + (V ? tl(V.cashK) : '—') + '</div></div></div>';
       } else h += '<div class="kpis grid lab-kpis"><div class="kpi card"><div class="label">Tür</div><div class="value">Model</div><div class="sub">tutar girilmedi — yüzde ağırlıklar</div></div><div class="kpi card"><div class="label">Oluşturmadan beri</div><div class="value ' + cls(V && V.modelRet) + '">' + (V ? pcS(V.modelRet, 2) : '—') + '</div><div class="sub">hemen alınabilir varlıkların ağırlıklı getirisi</div></div></div>';
       h += '</div></div>';
+      if (U.cashCard && byId(P.id)) h += U.cashCard(P, V);
       h += '<h3>Portföy skoru bileşenleri</h3><div class="hbars">' + (sc.parts || []).map(function (x) { return U.bar(x.score, x.label + ' · ağırlık ' + x.w); }).join('') + '</div>' + (sc.reason ? '<p class="notice warn">' + esc(sc.reason) + '</p>' : '') +
         '<details class="fold fold-sm"><summary>Skor nasıl hesaplandı?</summary><ul class="ev small">' + (sc.parts || []).map(function (x) { return '<li><b>' + esc(x.label) + '</b> (ağırlık ' + x.w + '): ' + esc(x.ev || '—') + '</li>'; }).join('') + '<li>Hesaplanamayan bileşenin ağırlığı diğerlerine dağıtılır; kapsam %50\'nin altındaysa veya varlık skorları yoksa skor verilmez ("veri yetersiz").</li></ul></details></section>';
       var al = L.alertsOf(P, V), rb = L.rebalance(P, V);

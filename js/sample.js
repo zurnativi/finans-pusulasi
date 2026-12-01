@@ -29,7 +29,7 @@
   }
 
   /* Gerçek (örnek olmayan) kayıt var mı? Örnek veri yüklemeden önce mutlaka sorulur. Bir tek hesap, alım-satım, işlem vb. yeterlidir. */
-  var REAL_LISTS = ['incomes', 'expenses', 'assets', 'debts', 'transactions', 'accounts', 'recurring', 'installments', 'transfers', 'trades', 'sinkingFunds'];
+  var REAL_LISTS = ['incomes', 'expenses', 'assets', 'debts', 'transactions', 'accounts', 'recurring', 'installments', 'transfers', 'trades', 'sinkingFunds', 'cashMoves'];
   function realRecordCount(s) {
     if (!s || s.isExample) return 0;
     var n = 0;
@@ -526,6 +526,9 @@
     Object.keys(d.riskRules).forEach(function (k) { if (s.settings.riskRules[k] == null) s.settings.riskRules[k] = d.riskRules[k]; });
     if (s.analysis != null) s.analysis = cleanAnalysis(s.analysis);
     if (s.labPortfolios != null) { var LBm = (typeof require === 'function' && typeof module === 'object') ? require('./lab.js') : (typeof self !== 'undefined' ? self.Lab : null); if (LBm) s.labPortfolios = LBm.cleanList(s.labPortfolios); else if (!Array.isArray(s.labPortfolios)) delete s.labPortfolios; } // v8.8: kayıtlı sanal portföyler (gerçek varlık/işlem/bütçeden ayrı)
+    // v8.11.0: yatırım nakdi hareketleri ve kullanıcı senaryoları (bozuk kayıtlar sessizce temizlenir)
+    if (s.cashMoves != null) { var CMm = (typeof require === 'function' && typeof module === 'object') ? require('./cash.js') : (typeof self !== 'undefined' ? self.Cash : null); if (CMm) s.cashMoves = CMm.cleanMoves(s.cashMoves); }
+    if (s.scenarios != null) { var SCm = (typeof require === 'function' && typeof module === 'object') ? require('./scen.js') : (typeof self !== 'undefined' ? self.Scen : null); if (SCm) s.scenarios = SCm.clean(s.scenarios); }
     PF.sync(s);
     return s;
   }

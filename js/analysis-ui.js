@@ -256,11 +256,11 @@
       }).join('') + '</ul><p class="hint">Kaynak: KAP (kap.org.tr), ' + when(K.generatedAt) + ' derlendi.</p></section>';
       return h;
     }
-    var SUBS = [['', 'Genel bakış'], ['varlik', 'Varlık analizi'], ['olustur', 'Portföy oluşturucu'], ['portfoylerim', 'Kayıtlı portföylerim'], ['yontem', 'Yöntem ve doğrulama']];
+    var SUBS = [['', 'Genel bakış'], ['varlik', 'Varlık analizi'], ['olustur', 'Portföy oluşturucu'], ['portfoylerim', 'Kayıtlı portföylerim'], ['senaryolar', 'Gelişmeler ve senaryolar'], ['yontem', 'Yöntem ve doğrulama']];
     function render() {
       var sub = X.sub(), h = '<h1>Portföy Analizi</h1>' + X.subtabs('analiz', SUBS);
       if (sub === 'varlik') { var hk = decodeURIComponent(location.hash.split('/')[2] || ''); if (hk && hk !== cur.key && !cur.loading) { setTimeout(function () { open(hk); }, 0); cur.key = hk; cur.loading = true; cur.error = null; } }
-      try { h += ({ '': overview, varlik: assetPage, olustur: builderPage, portfoylerim: labPage, yontem: methodPage }[sub] || overview)(); }
+      try { h += ({ '': overview, varlik: assetPage, olustur: builderPage, portfoylerim: labPage, senaryolar: function () { return TUIx ? TUIx.scenPage() : '<p class="muted">Senaryo bölümü yüklenemedi.</p>'; }, yontem: methodPage }[sub] || overview)(); }
       catch (e) { console.error(e); h += '<div class="notice danger">Bu bölüm gösterilemedi: ' + esc(e.message) + '</div>'; }
       return h + '<p class="hint disc-a">Analizler hesaplama ve eğitim amaçlıdır, yatırım tavsiyesi değildir. Her sayı kaynağı ve saatiyle gösterilir; veri yetersizse sinyal verilmez.</p>';
     }
@@ -396,7 +396,7 @@
       if (cur.error) return h + snapCard(cur.key, null) + '<div class="notice danger"><b>' + esc(cur.key) + ' analiz edilemedi:</b> ' + esc(cur.error) + '<br>Uydurma veri kullanılmaz. Kaynağa ulaşılamıyorsa biraz sonra tekrar dene ya da OHLCV verisi yükle.</div>' + importCard();
       var A = cacheA[cur.key]; if (!A) return h;
       if (!A.col) return h + '<div class="notice danger"><b>' + esc(A.name || A.key) + ':</b> ' + esc(A.blockReasons.join(' ')) + ' Analiz için en az 30 günlük veri gerekir; sinyal üretilmedi.</div>';
-      return h + snapCard(cur.key, A) + assetView(A);
+      return h + snapCard(cur.key, A) + assetView(A) + (TUIx ? TUIx.assetCard(cur.key, A) : '');
     }
     function assetView(A) {
       var S = A.series, h = '', inWl = (an().watchlist || []).some(function (w) { return w.key === A.key; }), ccy = A.currency;
@@ -567,7 +567,9 @@
 
     /* ----- Portföy oluşturucu (v8.8: lab-ui.js) ----- */
     function prof() { var p = Object.assign({ horizon: 'medium', risk: 'medium', halal: true, usd: true }, an().profile || {}); p.halal = true; return p; }
-    var LUI = window.LabUI ? window.LabUI(X, { when: when, pill: pill, scoreBadge: scoreBadge, bar: bar, gaugeHtml: gaugeHtml, halalOverride: halalOverride, twelveKey: twelveKey, applyLab: applyLab }) : null;
+    var TUIx = null; // v8.11.0: Bugün paneli / senaryolar / nakit (today-ui.js) — app.js sonradan bağlar
+    var LUI = window.LabUI ? window.LabUI(X, { when: when, pill: pill, scoreBadge: scoreBadge, bar: bar, gaugeHtml: gaugeHtml, halalOverride: halalOverride, twelveKey: twelveKey, applyLab: applyLab,
+      cashHint: function () { return TUIx ? TUIx.cashHint() : ''; }, cashCard: function (P, V) { return TUIx ? TUIx.vCashCard(P, V) : ''; } }) : null;
     var LCLS = { bist: 'katilim_stock', fund: 'katilim_fund', gold: 'gold', etf: 'halal_etf', usstock: 'other' }; // v8.9.1: Şer'i listedeki ABD hisseleri de hedefe uygulanır (önceden sessizce atlanıyordu)
     // Kayıtlı (sanal) portföyü İSTEĞE BAĞLI olarak gerçek portföyün hedef dağılımına uygula (eski "Yönetim'e uygula" davranışı; işlem/adet eklenmez)
     function applyLab(P) {
@@ -771,6 +773,6 @@
     function setHub(h) { hubUI = h; }
     function health() { try { var inp = healthInput(); return inp ? AN.health(inp) : null; } catch (e) { return null; } }
     document.addEventListener('change', function (e) { var el = e.target; if (el && el.dataset && el.dataset.asrv) { srvUi[el.dataset.asrv] = el.value; X.render(); } });
-    return { setHub: setHub, health: health, render: render, homeCard: homeCard, actions: actions, onChange: onLabChange, onSubmit: onSubmit, afterRender: afterRender, startAlerts: startAlerts, checkAlerts: checkAlerts, keyOfAsset: keyOfAsset, halalFor: halalFor, open: open, _cache: cacheA, _sums: sums };
+    return { setToday: function (t) { TUIx = t; }, refreshLab: function (id) { return LUI && LUI.refreshOne ? LUI.refreshOne(id) : Promise.resolve(); }, halalOverride: halalOverride, twelveKey: twelveKey, setHub: setHub, health: health, render: render, homeCard: homeCard, actions: actions, onChange: onLabChange, onSubmit: onSubmit, afterRender: afterRender, startAlerts: startAlerts, checkAlerts: checkAlerts, keyOfAsset: keyOfAsset, halalFor: halalFor, open: open, _cache: cacheA, _sums: sums };
   };
 })();
