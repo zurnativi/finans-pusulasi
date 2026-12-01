@@ -88,7 +88,7 @@
    * Bir varlık grubunun hangi konulardan etkilendiği (genel iktisat çerçevesi; tahmin değil, ilişkilendirmedir). */
   var GROUPS = {
     tr_equity: { label: 'BIST / katılım hisseleri', short: 'TR hisse' },
-    us_equity: { label: 'ABD helal ETF\'leri', short: 'ABD hisse' },
+    us_equity: { label: 'ABD hisseleri ve yabancı helal ETF\'ler', short: 'ABD hisse' },
     gold: { label: 'Altın', short: 'Altın' },
     crypto: { label: 'Kripto', short: 'Kripto' },
     tr_income: { label: 'TL katılım hesabı / sukuk (faiz-enflasyon duyarlı)', short: 'TL getirili' },

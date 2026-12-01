@@ -117,6 +117,7 @@
     var d = path.join(ROOT, 'data'); if (!fs.existsSync(d)) return;
     fs.readdirSync(d).forEach(function (f) { eq(f, 'kisisel-veri.enc.json', 'data/ içinde yalnızca şifreli paket olmalı'); });
     var raw = fs.readFileSync(path.join(d, 'kisisel-veri.enc.json'), 'utf8'), env = JSON.parse(raw);
+    if (env.none === true) { eq(Object.keys(env).sort(), ['kind', 'none', 'note'], 'paket yok işareti yalnızca bu alanları taşır'); ok(!PD.validEnvelope(env), 'işaret paket sayılmaz'); return; } // v8.9.1: paket yokken 404 konsol hatası olmasın diye boş işaret
     ok(PD.validEnvelope(env)); ok(env.kdf.iter >= 6000000, 'tur sayısı'); eq(env.alg, 'AES-256-GCM');
     ['"transactions"', '"accounts"', 'Ziraat', 'amount', 'isExample'].forEach(function (m) { ok(raw.indexOf(m) < 0, 'düz metin izi: ' + m); });
     return rejects(PD.unlock(env, 'yanlis-parola-123456'), 'BAD_PASSWORD');
@@ -125,9 +126,9 @@
     var out = cp.spawnSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }); if (out.status !== 0) return;
     var bad = out.stdout.split('\n').filter(function (f) { return /gercek-veri|finans-yedek|finans-pusulasi-.*\.json$/.test(f) || (/^data\//.test(f) && !/kisisel-veri\.enc\.json$/.test(f)); }); eq(bad, []);
   });
-  test('Sürüm: index.html ve sw.js 8.9.0; personal.js hem sayfada hem çevrimdışı kabukta; paket dosyası önbelleğe alınmaz', function () {
+  test('Sürüm: index.html ve sw.js 8.9.1; personal.js hem sayfada hem çevrimdışı kabukta; paket dosyası önbelleğe alınmaz', function () {
     var idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-    ok(/js\/personal\.js\?v=8\.9\.0/.test(idx)); ok(idx.indexOf('8.2.1') < 0 && /VERSION = '8\.9\.0'/.test(sw)); ok(/'personal'/.test(sw));
+    ok(/js\/personal\.js\?v=8\.9\.1/.test(idx)); ok(idx.indexOf('8.2.1') < 0 && /VERSION = '8\.9\.1'/.test(sw)); ok(/'personal'/.test(sw));
     ok(idx.indexOf('personal.js') < idx.indexOf('js/app.js'), 'app.js\'ten önce yüklenmeli');
     ok(!/kisisel-veri/.test(sw), 'SW paketi önbelleğe almamalı (sürümsüz URL, ?v= yok)'); ok(/cache: 'no-store'/.test(fs.readFileSync(path.join(ROOT, 'js', 'personal.js'), 'utf8')));
   });

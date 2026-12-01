@@ -66,20 +66,24 @@
       if (pts.length && pts[0].d.slice(0, 4) !== pts[pts.length - 1].d.slice(0, 4)) multiYear = true;
       var cl = col(t, s.color, t.pal[i % t.pal.length]);
       return {
-        name: s.name, type: 'line', smooth: 0.35, showSymbol: pts.length < 3, symbolSize: 6, sampling: 'lttb', data: pts.map(function (p) { return [p.d, p.v]; }),
+        name: s.name, type: 'line', smooth: 0.35, smoothMonotone: 'x', showSymbol: pts.length < 3, symbolSize: 6, sampling: 'lttb', data: pts.map(function (p) { return [p.d, p.v]; }),
         lineStyle: { width: s.dashed ? 2 : 3, type: s.dashed ? 'dashed' : 'solid', color: s.dashed ? t.muted : cl }, itemStyle: { color: s.dashed ? t.muted : cl },
         areaStyle: s.area === false || s.dashed ? undefined : { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: hexA(cl, t.dark ? 0.45 : 0.32) }, { offset: 1, color: hexA(cl, 0.02) }] } },
         emphasis: { focus: 'series' }, z: s.dashed ? 1 : 2,
         markLine: s.markLine ? { symbol: 'none', silent: true, label: { color: t.ink, formatter: s.markLine.label, position: 'insideEndTop' }, lineStyle: { color: t.ink, type: 'dashed' }, data: [{ yAxis: s.markLine.y }] } : undefined
       };
     });
+    // v8.9.1: hiç eksi değer yoksa eksen 0'ın altına inmez (−30 bin TL gibi anlamsız etiket yok)
+    // eksi kısım aralığın %3'ünden küçükse (ör. 180 bin TL ölçekte −45 TL) görünmez; eksen yine 0'dan başlar
+    var vals = []; ser.forEach(function (x) { x.data.forEach(function (p) { if (typeof p[1] === 'number' && isFinite(p[1])) vals.push(p[1]); }); });
+    var vMin = vals.length ? Math.min.apply(null, vals) : 0, vMax = vals.length ? Math.max.apply(null, vals) : 0, nonNeg = vMin >= 0 || (vMax > 0 && -vMin < (vMax - vMin) * 0.03);
     return anim({
       color: t.pal, grid: { left: 8, right: 12, top: o.legend ? 34 : 14, bottom: 6, containLabel: true },
       legend: o.legend ? { top: 0, textStyle: { color: t.muted } } : undefined,
       tooltip: baseTooltip(t, { trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: t.muted } },
         formatter: function (ps) { if (!ps.length) return ''; var d = ps[0].value[0]; return '<b>' + dLabel(d, true) + '</b><br>' + ps.map(function (p) { return p.marker + esc(p.seriesName) + ': <b>' + tl(p.value[1]) + '</b>'; }).join('<br>'); } }),
       xAxis: { type: 'time', boundaryGap: false, axisLine: { lineStyle: { color: t.line } }, axisLabel: { color: t.muted, hideOverlap: true, formatter: function (v) { var d = new Date(v); return MONTHS[d.getMonth()] + (multiYear && d.getMonth() === 0 ? ' ' + d.getFullYear() : ''); } }, splitLine: { show: false } },
-      yAxis: { type: 'value', scale: !o.zeroBase, axisLabel: { color: t.muted, formatter: function (v) { return short(v); } }, splitLine: { lineStyle: { color: t.line } } },
+      yAxis: { type: 'value', scale: !o.zeroBase, min: nonNeg ? function (v) { return Math.max(0, v.min); } : undefined, axisLabel: { color: t.muted, formatter: function (v) { return short(v); } }, splitLine: { lineStyle: { color: t.line } } },
       series: ser
     });
   }

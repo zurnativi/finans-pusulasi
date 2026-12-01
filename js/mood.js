@@ -47,7 +47,7 @@
     if (st.id === 'stress' || st.id === 'watch') out.push({ id: 'fear', label: 'Korku / panik satışı dürtüsü', level: st.id === 'stress' ? 'high' : 'mid', why: m.dd >= 0.05 ? 'Zirveden %' + (m.dd * 100).toFixed(1).replace('.', ',') + ' düşüş' + (m.streakDown >= 3 ? ', ' + m.streakDown + ' kayıtlık düşüş serisi' : '') + '. Kayıplar kazançlardan ağır hissedilir (Kahneman–Tversky 1979).' : 'Son 30 günde belirgin düşüş.' });
     if (st.id === 'stress') out.push({ id: 'regret', label: 'Pişmanlık / “keşke satsaydım”', level: 'mid', why: 'Düşüş dönemlerinde yaygındır; kararı sonuçla değil süreçle değerlendirmek gerekir.' });
     if (st.id === 'euphoria') { out.push({ id: 'fomo', label: 'FOMO — kaçırma korkusu', level: 'mid', why: 'Son 30 günde %' + (m.chg30 * 100).toFixed(1).replace('.', ',') + ' artış. Yükselişte alıma yönelmek getiriyi düşüren yaygın davranıştır (Barber–Odean 2000; DALBAR).' }); out.push({ id: 'over', label: 'Aşırı özgüven', level: 'mid', why: 'Kazanç dönemleri becerinin payını abartmayı kolaylaştırır.' }); }
-    if (planGapBp != null && planGapBp >= 1000) out.push({ id: 'unsure', label: 'Plana uzaklık / kararsızlık', level: planGapBp >= 2000 ? 'high' : 'mid', why: 'Hedef dağılımdan en büyük sapma %' + (planGapBp / 100).toFixed(0) + ' puan.' });
+    if (planGapBp != null && planGapBp >= 1000) out.push({ id: 'unsure', label: 'Plana uzaklık / kararsızlık', level: planGapBp >= 2000 ? 'high' : 'mid', why: 'Hedef dağılımdan en büyük sapma ' + (planGapBp / 100).toFixed(0) + ' puan.' });
     if (!out.length) out.push({ id: 'calm', label: 'Belirgin duygusal baskı sinyali yok', level: 'low', why: 'Düşüş, oynaklık ve seri eşiklerin altında.' });
     return out;
   }

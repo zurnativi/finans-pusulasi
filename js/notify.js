@@ -137,6 +137,7 @@
     /* 2) SEVİYE UYARILARI ------------------------------------------------- */
     if (on('level')) (ctx.fired || []).forEach(function (f) { add({ id: 'lvl:' + f.id + ':' + EV.tsiYmd(f.at || now), cat: 'level', sev: 'high', title: f.title, body: f.text, href: f.href || '#analiz', assets: f.name ? [f.name] : [], at: f.at || now, why: ['Senin koyduğun seviye tetiklendi'], sources: [{ label: f.src || 'Canlı fiyat', at: f.when || '' }] }); });
     /* 3) HABER ------------------------------------------------------------ */
+    var nClus = []; // v8.9.1: aynı olayın farklı başlıkları (Jaccard ≥ 0,5) tek bildirimde toplanır; ek kaynaklar ilk bildirime eklenir
     if (on('news')) (ctx.news || []).forEach(function (it) {
       if (!it.imp) return;
       if (it.kap) { if (!it.mine || it.imp.level === 'low') return; } else if (it.imp.level !== 'critical' && it.imp.level !== 'high') return;
@@ -147,9 +148,12 @@
       else if (it.imp.level === 'critical') sev = mine ? 'critical' : 'high';
       else if (mine) sev = it.exp.direct ? 'high' : 'medium'; // konu eşleşmesi tek başına en fazla "orta"; doğrudan (hisse/şirket adı) eşleşme "yüksek"
       else if (S.newsScope === 'market') sev = 'medium'; else return;
+      var tk = N.tokens(it.t || ''), cl = null; for (var ci = 0; ci < nClus.length && !cl; ci++) if (N.jacc(tk, nClus[ci].tk) >= 0.5) cl = nClus[ci];
+      if (cl) { var sv = it.srcs.slice(0, 2).map(function (s) { return { label: s.s, url: s.u, at: s.a }; }); cl.c.sources = cl.c.sources.concat(sv).slice(0, 6); cl.c.similar = (cl.c.similar || 0) + 1; cl.c.body = String(cl.c.body || '').replace(/ \(\+\d+ benzer başlık\)$/, '') + ' (+' + cl.c.similar + ' benzer başlık)'; if (SEV[sev].rank > SEV[cl.c.sev].rank) cl.c.sev = sev; return; }
       var body = [exposureText(it.matches, total), analogLine(it.imp.topics, hub.analogs, hg), mine ? null : 'Portföyündeki varlıklarla doğrudan eşleşme bulunamadı; genel piyasa haberi.'].filter(Boolean).join(' ');
       add({ id: 'news:' + slug(it.t), cat: 'news', sev: sev, title: it.t.slice(0, 160), body: body || 'Haber akışında öne çıktı.', href: '#haberler', at: at, assets: it.matches.map(function (m) { return m.h.name; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).slice(0, 6),
         why: it.imp.notes.slice(0, 4), sources: it.srcs.slice(0, 4).map(function (s) { return { label: s.s, url: s.u, at: s.a }; }) });
+      nClus.push({ tk: tk, c: out[out.length - 1] });
     });
     /* 4) OLAYLAR ---------------------------------------------------------- */
     if (on('event')) {

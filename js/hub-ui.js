@@ -21,7 +21,9 @@
     function url(u) { return typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null; }
     function ext(u, text) { var x = url(u); return x ? '<a href="' + esc(x) + '" target="_blank" rel="noopener noreferrer">' + esc(text) + ' ↗</a>' : esc(text); }
     function pc1(x) { return (x * 100).toFixed(1).replace('.', ','); }
-    function sg(x, d) { if (x == null || !isFinite(x)) return '—'; return (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(d == null ? 1 : d).replace('.', ',') + '%'; }
+    function sg(x, d) { if (x == null || !isFinite(x)) return '—'; return (x >= 0 ? '+%' : '−%') + Math.abs(x * 100).toFixed(d == null ? 1 : d).replace('.', ','); } // v8.9.1: Türkçe yüzde biçimi (+%1,2)
+    // v8.9.1: bildirimin gösterilen zamanı olayın/haberin kendi zamanı (at); lastAt yalnızca "hâlâ geçerli" kontrolünün zamanıdır (her açılışta "1 dk önce" görünüyordu)
+    function evAt(it) { return it.at || it.firstAt || it.lastAt; }
     function sevPill(s) { return '<span class="sev ' + (SEVC[s] || 'sev-info') + '">' + esc(SEVL[s] || s) + '</span>'; }
     function holdings() {
       var c; try { c = X.calc(); } catch (e) { return []; } var A = X.aui();
@@ -103,7 +105,7 @@
     function panelHtml() {
       var log = logOf(), S = settings(), now = Date.now(), list = NT.visible(log, S, now).filter(function (it) { return S.cats[it.cat].on; }).sort(function (a, b) { return NT.SEV[b.sev].rank - NT.SEV[a.sev].rank || b.lastAt - a.lastAt; }).slice(0, 6);
       return '<div class="bp-h"><b>Bildirimler</b><span><button class="btn small" data-hub="readall" type="button">Tümünü okundu yap</button> <button class="btn small" data-hub="closepanel" type="button" aria-label="Kapat">✕</button></span></div>' +
-        (list.length ? '<ul class="bp-l">' + list.map(function (it) { return '<li class="' + (NT.isRead(log, it) ? '' : 'unread') + '"><a href="' + esc(it.href || '#haberler/bildirim') + '" data-hub="openn" data-id="' + esc(it.id) + '">' + sevPill(it.sev) + ' <b>' + esc(it.title) + '</b><small>' + esc(rel(it.lastAt, now)) + ' · ' + esc(NT.CATS[it.cat]) + '</small></a></li>'; }).join('') + '</ul>' : '<p class="muted bp-e">Şu an aktif bildirim yok. Portföyün, haberler ve takvim izleniyor.</p>') +
+        (list.length ? '<ul class="bp-l">' + list.map(function (it) { return '<li class="' + (NT.isRead(log, it) ? '' : 'unread') + '"><a href="' + esc(it.href || '#haberler/bildirim') + '" data-hub="openn" data-id="' + esc(it.id) + '">' + sevPill(it.sev) + ' <b>' + esc(it.title) + '</b><small>' + esc(rel(evAt(it), now)) + ' · ' + esc(NT.CATS[it.cat]) + '</small></a></li>'; }).join('') + '</ul>' : '<p class="muted bp-e">Şu an aktif bildirim yok. Portföyün, haberler ve takvim izleniyor.</p>') +
         '<div class="bp-f"><a href="#haberler/bildirim" data-hub="closepanel">Tüm bildirimler</a> · <a href="#haberler/ayar" data-hub="closepanel">Ayarlar</a></div>';
     }
     function togglePanel() { var p = document.getElementById('bell-panel'); if (!p) return; if (p.hidden) { p.innerHTML = panelHtml(); p.hidden = false; document.getElementById('bell').setAttribute('aria-expanded', 'true'); } else closePanel(); }
@@ -281,7 +283,7 @@
       var read = NT.isRead(log, it), sn = NT.isSnoozed(log, it, now);
       return '<li class="nt ' + (SEVC[it.sev] || '') + (read ? '' : ' unread') + (it.resolvedAt ? ' resolved' : '') + '"><div class="nt-h">' + sevPill(it.sev) + '<span class="catp">' + esc(NT.CATS[it.cat]) + '</span>' + (it.origin === 'workflow' ? '<span class="catp" title="Sunucuda (GitHub Actions) üretildi">otomatik</span>' : '') + (it.resolvedAt ? '<span class="catp ok">çözüldü</span>' : '') + (sn ? '<span class="catp">ertelendi</span>' : '') + '<b>' + esc(it.title) + '</b></div>' +
         '<p>' + esc(it.body) + '</p>' + (it.assets.length ? '<div class="nw-b">' + it.assets.map(function (a) { return '<span class="bd topic">' + esc(a) + '</span>'; }).join('') + '</div>' : '') +
-        '<div class="nt-m">' + esc(tsi(it.lastAt)) + ' · ' + esc(rel(it.lastAt, now)) + (it.count > 1 ? ' · ' + it.count + ' kez tekrarlandı' : '') + (it.sources.length ? ' · Kaynak: ' + it.sources.slice(0, 3).map(function (s) { return s.url ? ext(s.url, s.label) : esc(s.label); }).join(', ') : '') + '</div>' +
+        '<div class="nt-m">' + esc(tsi(evAt(it))) + ' · ' + esc(rel(evAt(it), now)) + (it.count > 1 ? ' · ' + it.count + ' kez tekrarlandı' : '') + (it.sources.length ? ' · Kaynak: ' + it.sources.slice(0, 3).map(function (s) { return s.url ? ext(s.url, s.label) : esc(s.label); }).join(', ') : '') + '</div>' +
         '<details class="detail-only"><summary>Neden bu bildirim?</summary><ul>' + it.why.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul></details>' +
         '<div class="nt-a">' + (read ? '' : '<button class="btn small" data-hub="read" data-id="' + esc(it.id) + '" type="button">Okundu</button> ') + '<details class="menu"><summary class="btn small">Ertele ▾</summary><div class="menu-b"><button class="btn small" data-hub="snooze" data-h="1" data-id="' + esc(it.id) + '" type="button">1 saat</button><button class="btn small" data-hub="snooze" data-h="24" data-id="' + esc(it.id) + '" type="button">Yarına</button><button class="btn small" data-hub="snooze" data-h="168" data-id="' + esc(it.id) + '" type="button">1 hafta</button></div></details> <button class="btn small" data-hub="dismiss" data-id="' + esc(it.id) + '" type="button" title="Bu bildirimi kapat; daha ağır hâle gelmedikçe yeniden çıkmaz">Kapat</button>' + (it.href ? ' <a class="btn small" href="' + esc(it.href) + '">Aç</a>' : '') + '</div></li>';
     }
@@ -368,7 +370,7 @@
       var log = logOf(), S = settings(), now = Date.now(); if (!log.lastRun) return '';
       var list = NT.visible(log, S, now).filter(function (it) { return S.cats[it.cat].on && NT.SEV[it.sev].rank >= 3 && !NT.isRead(log, it); }).sort(function (a, b) { return NT.SEV[b.sev].rank - NT.SEV[a.sev].rank || b.lastAt - a.lastAt; });
       if (!list.length) return '';
-      return '<section class="card hub-alerts" role="region" aria-label="Önemli bildirimler"><h2>Dikkat: ' + list.length + ' önemli bildirim</h2><ul class="actions">' + list.slice(0, 3).map(function (it) { return '<li class="lv-' + (it.sev === 'critical' ? 'danger' : 'warn') + '"><span><b>' + esc(SEVL[it.sev]) + ':</b> ' + esc(it.title) + ' <small class="muted">· ' + esc(rel(it.lastAt, now)) + '</small></span></li>'; }).join('') + '</ul><p><a class="btn small primary" href="#haberler/bildirim">Hepsini gör (' + list.length + ')</a></p></section>';
+      return '<section class="card hub-alerts" role="region" aria-label="Önemli bildirimler"><h2>Dikkat: ' + list.length + ' önemli bildirim</h2><ul class="actions">' + list.slice(0, 3).map(function (it) { return '<li class="lv-' + (it.sev === 'critical' ? 'danger' : 'warn') + '"><span><b>' + esc(SEVL[it.sev]) + ':</b> ' + esc(it.title) + ' <small class="muted">· ' + esc(rel(evAt(it), now)) + '</small></span></li>'; }).join('') + '</ul><p><a class="btn small primary" href="#haberler/bildirim">Hepsini gör (' + list.length + ')</a></p></section>';
     }
     function moodInput() {
       var s = st(), c = null; try { c = X.calc(); } catch (e) { c = null; }
@@ -405,7 +407,8 @@
     /* ======================= VARLIK SAYFASI KARTI ======================= */
     var KIND_GROUP = { stock: 'tr_equity', fund: 'tr_equity', etf: 'us_equity', crypto: 'crypto' };
     function assetCard(A) {
-      var g = KIND_GROUP[A.kind] || (/^metal:XAU/.test(A.key || '') ? 'gold' : /^idx:/.test(A.key || '') ? 'tr_equity' : null), d = HD.get(); if (!g || !d || !d.calendar) return '';
+      var usd = A.ctx && A.ctx.currency ? A.ctx.currency !== 'TRY' : /^us:/.test(A.key || ''); // v8.9.1: ABD hissesi (kind 'stock', USD) BIST grubuna düşmesin
+      var g = (A.kind === 'stock' && usd ? 'us_equity' : KIND_GROUP[A.kind]) || (/^metal:XAU/.test(A.key || '') ? 'gold' : /^idx:/.test(A.key || '') ? 'tr_equity' : null), d = HD.get(); if (!g || !d || !d.calendar) return '';
       var hold = holdings(), evs = EV.upcoming(d.calendar, Date.now(), 45).filter(function (e) { return e.ti && e.impact === 'high' && e.phase !== 'past' && (N.TOPIC_GROUPS[e.ti.topic] || []).indexOf(g) >= 0; }).slice(0, 3);
       var procd = procNews(d, hold), now = Date.now(), nws = procd.filter(function (it) { return it.matches.some(function (m) { return m.h.key === A.key; }) || (it.imp.topics.some(function (t) { return (N.TOPIC_GROUPS[t] || []).indexOf(g) >= 0; }) && it.imp.level !== 'low'); }).sort(function (a, b) { return b.imp.rank - a.imp.rank; }).slice(0, 3);
       if (!evs.length && !nws.length) return '';

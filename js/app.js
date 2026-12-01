@@ -1847,7 +1847,20 @@
     if (AUI) AUI.afterRender();
     if (window.Help) { try { window.Help.inject(vw, tab, sub); } catch (e) { console.warn('yardım', e); } }
     if (SUI) SUI.afterRender();
+    try { a11yLabels(vw); } catch (e) { /* yalnız erişilebilirlik */ }
     updateBadge();
+  }
+  /* v8.9.1: ekran okuyucu için etiketsiz form alanlarına ad ver (alan etiketi, tablo sütun başlığı ya da örnek metinden) */
+  function a11yLabels(root) {
+    $$('input:not([type=hidden]),select,textarea', root).forEach(function (el) {
+      if (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || el.closest('label') || (el.labels && el.labels.length)) return;
+      var txt = '', f = el.closest('.field'), lb = f && f.querySelector('label');
+      if (lb) { var c = lb.cloneNode(true); $$('.tip,button', c).forEach(function (x) { x.remove(); }); txt = c.textContent; }
+      var td = !txt && el.closest('td');
+      if (td) { txt = td.getAttribute('data-label') || ''; var tb = td.closest('table'), th = !txt && tb && tb.tHead && tb.tHead.rows[0] && tb.tHead.rows[0].cells[td.cellIndex]; if (th) txt = th.textContent; var row = td.parentElement && td.parentElement.cells[0]; if (txt && row && row !== td) txt += ' — ' + row.textContent; }
+      if (!txt) txt = el.placeholder || el.title || '';
+      txt = txt.replace(/\s+/g, ' ').trim(); if (txt) el.setAttribute('aria-label', txt.slice(0, 100));
+    });
   }
   /* Dar ekranda kart satırına dönen tablolar: her hücreye sütun başlığını etiket olarak yaz */
   function stackLabels(root) {

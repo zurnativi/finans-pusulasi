@@ -68,6 +68,7 @@
   function fetchBundle(fetchFn) {
     fetchFn = fetchFn || (typeof fetch === 'function' ? function (u, o) { return fetch(u, o); } : null);
     if (!fetchFn) return Promise.resolve(null);
+    if (!arguments[0] && typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(null); // v8.9.1: çevrimdışıyken boşuna istek (konsol hatası) yok
     return fetchFn(FILE, { cache: 'no-store' }).then(function (r) { return r && r.ok ? r.json() : null; }).then(function (j) { return validEnvelope(j) ? j : null; }, function () { return null; });
   }
 

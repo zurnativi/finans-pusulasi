@@ -114,7 +114,7 @@
       var s = X.state(), rows = PF.valuationRows(s, X.today()).filter(function (r) { return r.valueTL > 0; }).sort(function (a, b) { return b.valueTL - a.valueTL; });
       if (!rows.length) return '';
       var shown = rows.slice(0, limit || 8), rest = rows.slice(limit || 8);
-      var h = '<div class="tablewrap"><table class="valtable"><thead><tr><th>Yatırım</th><th class="r">Değer</th><th>Fiyat ve kaynağı</th><th>Durum</th></tr></thead><tbody>';
+      var h = '<div class="tablewrap"><table class="valtable stack"><thead><tr><th>Yatırım</th><th class="r">Değer</th><th>Fiyat ve kaynağı</th><th>Durum</th></tr></thead><tbody>';
       shown.forEach(function (r) {
         var pr = r.price, fx = r.fx;
         h += '<tr><td>' + esc(r.name.replace(/ [—(].*$/, '')) + '</td><td class="r num">' + esc(X.tl(r.valueTL)) + '</td><td>' + (pr

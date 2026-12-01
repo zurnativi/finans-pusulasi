@@ -7,6 +7,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   var MIN = 60000, H = 3600000, D = 86400000;
+  var STALE_MIN = 16 * H; // 'durmuş' demek için en az bu kadar gecikme
   // Zamanlama (UTC) — .github/workflows ile birebir aynı olmalı (testte dosyadan doğrulanır)
   var SCHEDULE = {
     news: { label: 'Haber akışı ve takvim', every: '≈ 20 dakikada bir, 7/24', grace: 45 * MIN, slots: function (day) { var o = []; for (var h = 0; h < 24; h++) [7, 27, 47].forEach(function (m) { o.push(day + h * H + m * MIN); }); return o; } },
@@ -44,13 +45,14 @@
       if (at == null) { row.state = 'missing'; row.text = st && st.ok === false ? 'Son çalışma başarısız' : 'Henüz çalışmadı / bilgi yok'; }
       else {
         var nx = firstAfter(id, at), behind = exp != null && at < exp - 5 * MIN, delay = behind && nx != null ? nowMs - nx : 0;
-        row.state = !behind || delay <= S.grace ? 'ok' : delay > 4 * S.grace ? 'stale' : 'late';
+        // v8.9.1: GitHub yoğunlukta zamanlanmış işleri saatlerce erteleyebiliyor (gece 10+ sa görüldü); iş başarılıyken bu 'durmuş' değil 'gecikmeli'dir.
+        row.state = !behind || delay <= S.grace ? 'ok' : delay > Math.max(4 * S.grace, STALE_MIN) ? 'stale' : 'late';
         row.text = row.state === 'ok' ? 'Güncel' : row.state === 'late' ? 'Gecikmeli (beklenen çalışma henüz gelmedi)' : 'Durmuş görünüyor';
       }
       if (rank[row.state] > rank[worst]) worst = row.state; jobs.push(row);
     });
     var stale = jobs.filter(function (j) { return j.state === 'stale'; }), late = jobs.filter(function (j) { return j.state === 'late'; });
-    var banner = stale.length ? { level: 'warn', text: 'Arka plan güncellemesi durmuş görünüyor (' + stale.map(function (j) { return j.label + ' — son: ' + ageText(j.age); }).join('; ') + '). Gösterilen veri eski olabilir; GitHub → Actions sekmesinden iş akışını kontrol et.' } : null;
+    var banner = stale.length ? { level: 'warn', text: 'Arka plan verisi uzun süredir yenilenmedi (' + stale.map(function (j) { return j.label + ' — son: ' + ageText(j.age); }).join('; ') + '). Gösterilen haber ve sunucu analizleri eski olabilir; fiyatlar sayfa açıkken yine canlı yenilenir. GitHub zamanlanmış işleri yoğunlukta geciktirebiliyor; sıra gelince kendiliğinden yenilenir.' } : null;
     return { jobs: jobs, worst: worst, banner: banner, lateCount: late.length };
   }
   /* Kaynak başına durum (news/sources.json): son çekme + en yeni haber */

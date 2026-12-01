@@ -15,7 +15,8 @@
   function UNde() { return TFX ? 'mumda' : 'günde'; }
   function UNdur() { return TFX ? 'mumdur' : 'gündür'; }
   function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
-  function r1(x) { return Math.round(x * 10) / 10; }
+  function r1(x) { var v = Math.round(x * 10) / 10; return (v < 0 ? '−' : '') + String(Math.abs(v)).replace('.', ','); } // v8.9.1: metinde Türkçe ondalık (65,1), eksi işareti −
+  function sp1(x) { var v = Math.round(x * 10) / 10; return (v > 0 ? '+' : v < 0 ? '−' : '') + '%' + String(Math.abs(v)).replace('.', ','); } // işaretli yüzde: +%3,6 / −%1,5
   function interp(x, pts) { // parçalı doğrusal: pts = [[x0,y0],[x1,y1],...] artan x
     if (!num(x)) return null; if (x <= pts[0][0]) return pts[0][1]; for (var i = 1; i < pts.length; i++) if (x <= pts[i][0]) { var a = pts[i - 1], b = pts[i]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return pts[pts.length - 1][1];
   }
@@ -110,7 +111,7 @@
     }
     var k = last(I.stochRsi.k), d = last(I.stochRsi.d);
     if (num(k) && num(d)) { if (k > d && k < 80) s += ev(e, 'Stokastik RSI yukarı kesişimde (%K ' + r1(k) + ')', 10); else if (k < d && k > 20) s += ev(e, 'Stokastik RSI aşağı kesişimde (%K ' + r1(k) + ')', -10); else ev(e, 'Stokastik RSI uç bölgede (%K ' + r1(k) + ')', 0); }
-    var rc = last(I.roc20); if (num(rc)) s += ev(e, 'Son 20 ' + UNde() + ' ' + (rc >= 0 ? '+' : '') + r1(rc) + '% değişim', rc > 0 ? 10 : -10);
+    var rc = last(I.roc20); if (num(rc)) s += ev(e, 'Son 20 ' + UNde() + ' ' + sp1(rc) + ' değişim', rc > 0 ? 10 : -10);
     (divs || []).filter(function (x) { return x.fresh; }).forEach(function (x) { s += ev(e, x.name + ' (RSI, ' + x.age + ' mum önce)', x.type === 'bull' ? 15 : -15); });
     if (I.obv) { var ob = I.obv.slice(-20), xs = ob.map(function (_, i) { return i; }), lr = ob.every(num) ? TA.linreg(xs, ob) : null, pr = TA.linreg(xs, col.c.slice(-20));
       if (lr && pr) { if (lr.slope > 0 && pr.slope > 0) s += ev(e, 'Hacim (OBV) yükselişi doğruluyor', 10); else if (lr.slope < 0 && pr.slope < 0) s += ev(e, 'Hacim (OBV) düşüşü doğruluyor', -10); else ev(e, 'Hacim (OBV) fiyatla uyumsuz — hareketin gücü şüpheli', lr.slope > 0 ? 5 : -5), s += lr.slope > 0 ? 5 : -5; } }
@@ -121,8 +122,8 @@
     if (ctx && ctx.fundRisk) base = [0, 0.02, 0.05, 0.10, 0.15, 0.22, 0.30, 0.40][ctx.fundRisk] || base;
     var sc = num(vol) ? interp(vol / base, [[0.6, 90], [1, 60], [1.5, 35], [2.2, 15]]) : 50;
     ev(e, num(vol) ? 'Yıllık oynaklık (son 60 ' + UN() + ') %' + r1(vol * 100) + ' — sınıf tabanı %' + Math.round(base * 100) : 'Oynaklık hesaplanamadı', 0);
-    var dd = TA.maxDrawdown(c.slice(-252)); if (num(dd.current)) { var pen = dd.current < -0.35 ? -15 : dd.current < -0.2 ? -8 : dd.current < -0.1 ? -3 : 0; sc += pen; ev(e, (TFX ? 'Son 252 mumdaki zirveden' : '52 haftalık zirveden') + ' uzaklık %' + r1(dd.current * 100), pen); }
-    var mdd = TA.maxDrawdown(c); ev(e, 'Dönemdeki en büyük düşüş %' + r1(mdd.mdd * 100), 0);
+    var dd = TA.maxDrawdown(c.slice(-252)); if (num(dd.current)) { var pen = dd.current < -0.35 ? -15 : dd.current < -0.2 ? -8 : dd.current < -0.1 ? -3 : 0; sc += pen; ev(e, (TFX ? 'Son 252 mumdaki zirveden' : '52 haftalık zirveden') + ' uzaklık %' + r1(Math.abs(dd.current * 100)), pen); }
+    var mdd = TA.maxDrawdown(c); ev(e, 'Dönemdeki en büyük düşüş %' + r1(Math.abs(mdd.mdd * 100)), 0);
     var bw = I.bb.width.slice(-252).filter(num); if (bw.length > 50) { var cur = bw[bw.length - 1], rank = bw.filter(function (x) { return x <= cur; }).length / bw.length; if (rank > 0.9) { sc -= 5; ev(e, (TFX ? 'Bollinger bant genişliği son 252 mumun' : 'Bollinger bant genişliği yılın') + ' en geniş %10\'unda (yüksek oynaklık dönemi)', -5); } else if (rank < 0.1) ev(e, 'Bollinger bantları çok dar — sert hareket öncesi sıkışma olabilir', 0); }
     return { score: Math.round(clamp(sc, 0, 100)), ev: e, vol: vol, mdd: mdd.mdd, ddNow: dd.current };
   }
@@ -153,8 +154,8 @@
     else if (num(sh)) s += ev(e, 'Sharpe oranı (1 yıl, risksiz oran 0 varsayımı) ' + sh.toFixed(2) + ' · Sortino ' + (num(so) ? so.toFixed(2) : '—'), sh > 1.5 ? 10 : sh > 0.8 ? 5 : sh > 0 ? 0 : -10);
     var b = fund.benchmarks || {}; ['USD', 'ALTIN'].forEach(function (k) { var br = b[k] && b[k].returns && b[k].returns.y1; if (num(br) && num(R.y1)) s += ev(e, '1 yılda ' + b[k].name + ' (%' + r1(br) + ') ' + (R.y1 > br ? 'geride bırakıldı' : 'gerisinde kalındı'), R.y1 > br ? 5 : -5); });
     var hist = col.bars || [], inv0 = null, inv1 = null; if (hist.length > 130) { inv0 = hist[hist.length - 126].investors; inv1 = hist[hist.length - 1].investors; }
-    if (num(inv0) && num(inv1) && inv0 > 0) s += ev(e, 'Yatırımcı sayısı 6 ayda ' + (inv1 >= inv0 ? '+' : '') + r1((inv1 / inv0 - 1) * 100) + '%', inv1 >= inv0 ? 5 : -5);
-    var fl = fund.flows && fund.flows.m3; if (num(fl) && num(fund.size) && fund.size > 0) s += ev(e, '3 aylık net para girişi ' + (fl >= 0 ? '+' : '') + r1(fl / fund.size * 100) + '% (fon büyüklüğüne göre)', fl >= 0 ? 5 : -5);
+    if (num(inv0) && num(inv1) && inv0 > 0) s += ev(e, 'Yatırımcı sayısı 6 ayda ' + sp1((inv1 / inv0 - 1) * 100), inv1 >= inv0 ? 5 : -5);
+    var fl = fund.flows && fund.flows.m3; if (num(fl) && num(fund.size) && fund.size > 0) s += ev(e, '3 aylık net para girişi ' + sp1(fl / fund.size * 100) + ' (fon büyüklüğüne göre)', fl >= 0 ? 5 : -5);
     if (fund.liquidation_notice) s += ev(e, 'Tasfiye duyurusu var!', -40);
     return { score: Math.round(clamp(50 + s, 0, 100)), ev: e, note: 'Kaynak: TEFAS verisi (fon.yourapiservice.com); kategori = aynı fon türü.' };
   }
@@ -387,7 +388,7 @@
     else put('riskFit', null, ['Hedef dağılım yok']);
     if (inp.corr && (num(inp.corr.vol) || num(inp.corr.mdd))) {
       var cap = PROFILE_CAPS[inp.profile || 'medium'], vs = num(inp.corr.vol) ? interp(inp.corr.vol / cap.vol, [[0.8, 100], [1, 85], [1.5, 45], [2.2, 10]]) : null, ds = num(inp.corr.mdd) ? interp(Math.abs(inp.corr.mdd) / cap.dd, [[0.8, 100], [1, 85], [1.5, 45], [2.2, 10]]) : null;
-      var vv = [vs, ds].filter(num); put('volatility', vv.reduce(function (s, x) { return s + x; }, 0) / vv.length, ['Yıllık oynaklık %' + (num(inp.corr.vol) ? r1(inp.corr.vol * 100) : '—') + ' (profil sınırı %' + Math.round(cap.vol * 100) + ') · en büyük düşüş %' + (num(inp.corr.mdd) ? r1(inp.corr.mdd * 100) : '—') + ' (sınır %' + Math.round(cap.dd * 100) + ')'],
+      var vv = [vs, ds].filter(num); put('volatility', vv.reduce(function (s, x) { return s + x; }, 0) / vv.length, ['Yıllık oynaklık %' + (num(inp.corr.vol) ? r1(inp.corr.vol * 100) : '—') + ' (profil sınırı %' + Math.round(cap.vol * 100) + ') · en büyük düşüş %' + (num(inp.corr.mdd) ? r1(Math.abs(inp.corr.mdd * 100)) : '—') + ' (sınır %' + Math.round(cap.dd * 100) + ')'],
         { text: 'Portföy oynaklığı risk profilinin üstünde: riskli payı azalt veya düşük korelasyonlu güvenli varlık ekle.', link: '#analiz/olustur' });
     } else put('volatility', null, ['Oynaklık/düşüş için varlık geçmişleri yüklenmedi ("Korelasyon ve oynaklığı hesapla")']);
     if (inp.emergency) { var em = inp.emergency.need > 0 ? inp.emergency.have / inp.emergency.need : 1; put('emergency', clamp(em, 0, 1) * 100, ['Acil fon ' + Math.round(clamp(em, 0, 9) * 100) + '% dolu'], { text: 'Önce acil durum fonunu tamamla (katılım hesabı / kısa vadeli kira sertifikası fonu).', link: '#portfoy/risk' }); }

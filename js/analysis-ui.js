@@ -402,7 +402,7 @@
       var S = A.series, h = '', inWl = (an().watchlist || []).some(function (w) { return w.key === A.key; }), ccy = A.currency;
       var prev = A.col.c.length > 1 ? A.col.c[A.col.c.length - 2] : null, chg = prev ? (A.price / prev - 1) * 100 : null, hs = A.ctx.halal.status;
       h += '<section class="card a-head"><div class="ah-l"><div class="ah-k">' + esc(kindLabel(A)) + ' · ' + pill(hs === 'uygun' ? 'ok' : hs === 'uygun_degil' ? 'danger' : 'warn', 'Helal: ' + A.ctx.halal.label) + ' <span class="hint">' + esc(A.ctx.halal.reason) + '</span></div><h2 class="ah-n">' + esc(A.name) + '</h2>' +
-        '<div class="ah-p"><span class="num big">' + money(A.price, ccy) + '</span> ' + (chg != null ? '<span class="chg ' + (chg >= 0 ? 'pos' : 'neg') + '">' + (chg >= 0 ? '▲ +' : '▼ ') + chg.toFixed(2).replace('.', ',') + '%</span>' : '') + '</div>' +
+        '<div class="ah-p"><span class="num big">' + money(A.price, ccy) + '</span> ' + (chg != null ? '<span class="chg ' + (chg >= 0 ? 'pos' : 'neg') + '">' + (chg >= 0 ? '▲ +%' : '▼ −%') + Math.abs(chg).toFixed(2).replace('.', ',') + '</span>' : '') + '</div>' +
         '<div class="hint">' + (S.live ? '<span class="live-dot" aria-hidden="true"></span>Son fiyat: ' + esc(S.live.source) + ' · ' + when(S.live.at) : 'Son kapanış ' + esc(A.lastDate)) + ' · Geçmiş: ' + esc(S.histSource ? S.histSource.label : '') + (S.histSource && S.histSource.at ? ' (' + when(S.histSource.at) + ')' : '') + '</div></div>' +
         '<div class="ah-r"><button class="btn small" type="button" data-act="a-refresh">↻ Yenile</button> <button class="btn small" type="button" data-act="a-watch" aria-pressed="' + inWl + '">' + (inWl ? '★ İzlemede' : '☆ İzlemeye al') + '</button> <button class="btn small" type="button" data-act="a-ask">Asistana sor</button></div></section>';
       if (A.blocked) h += '<div class="notice danger"><b>Sinyal üretilmedi.</b> ' + esc(A.blockReasons.join(' ')) + '</div>';
@@ -505,7 +505,7 @@
     }
     function fundCardTefas(A) {
       var f = A.series.fund, R = f.returns || {}, B = f.benchmarks || {}, keys = [['m1', '1 ay'], ['m3', '3 ay'], ['m6', '6 ay'], ['ytd', 'Yıl başı'], ['y1', '1 yıl'], ['y3', '3 yıl']];
-      function v(x) { return x == null || !isFinite(x) ? '—' : (x >= 0 ? '+' : '') + (+x).toFixed(1).replace('.', ',') + '%'; }
+      function v(x) { return x == null || !isFinite(x) ? '—' : (x >= 0 ? '+%' : '−%') + Math.abs(+x).toFixed(1).replace('.', ','); }
       var h = '<section class="card"><h2>Fon analizi — ' + esc(f.type || '') + '</h2><p class="hint">' + esc(f.founder || '') + ' · ' + AN.fmtBig(f.size) + ' TL · ' + (f.investors != null ? f.investors.toLocaleString('tr-TR') : '—') + ' yatırımcı · TEFAS risk değeri ' + (f.risk && f.risk.score ? f.risk.score : '—') + '/7 · Kaynak: TEFAS (fon.yourapiservice.com)</p>' +
         '<div class="tscroll"><table class="mini"><thead><tr><th>Dönem</th><th>Fon</th>' + Object.keys(B).map(function (k) { return '<th>' + esc(B[k].name || k) + '</th>'; }).join('') + '</tr></thead><tbody>' + keys.map(function (k) { return '<tr><td>' + k[1] + '</td><td><b>' + v(R[k[0]]) + '</b></td>' + Object.keys(B).map(function (b) { return '<td>' + v(B[b].returns && B[b].returns[k[0]]) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
       var c = A.col.c.slice(-253), sh = TA.sharpe(c, 0), so = TA.sortino(c, 0), md = TA.maxDrawdown(c), vo = TA.annVol(c, 252), low = vo != null && vo < 0.04;
@@ -568,17 +568,17 @@
     /* ----- Portföy oluşturucu (v8.8: lab-ui.js) ----- */
     function prof() { var p = Object.assign({ horizon: 'medium', risk: 'medium', halal: true, usd: true }, an().profile || {}); p.halal = true; return p; }
     var LUI = window.LabUI ? window.LabUI(X, { when: when, pill: pill, scoreBadge: scoreBadge, bar: bar, gaugeHtml: gaugeHtml, halalOverride: halalOverride, twelveKey: twelveKey, applyLab: applyLab }) : null;
-    var LCLS = { bist: 'katilim_stock', fund: 'katilim_fund', gold: 'gold', etf: 'halal_etf' };
+    var LCLS = { bist: 'katilim_stock', fund: 'katilim_fund', gold: 'gold', etf: 'halal_etf', usstock: 'other' }; // v8.9.1: Şer'i listedeki ABD hisseleri de hedefe uygulanır (önceden sessizce atlanıyordu)
     // Kayıtlı (sanal) portföyü İSTEĞE BAĞLI olarak gerçek portföyün hedef dağılımına uygula (eski "Yönetim'e uygula" davranışı; işlem/adet eklenmez)
     function applyLab(P) {
       var blocks = P.positions.filter(function (p) { return LCLS[p.cls] && p.halal && p.halal.status === 'uygun'; }).map(function (p) {
         var tw = P.positions.filter(function (q) { return q.tier === p.tier; }).reduce(function (s, q) { return s + q.weightBp; }, 0);
         var sym = p.key.split(':')[1], cls = p.cls === 'fund' && /kira/i.test(p.name) ? 'sukuk' : LCLS[p.cls];
-        return { tier: p.tier, shareOfTier: tw ? Math.round(p.weightBp * 10000 / tw) : 0, item: { key: p.key, priceKey: p.cls === 'etf' ? 'td:' + sym : p.key, symbol: sym, name: p.name, cls: cls, currency: p.cur === 'USD' ? 'USD' : 'TRY', lot: p.cls === 'bist' ? 'whole' : 'fraction' } };
+        return { tier: p.tier, shareOfTier: tw ? Math.round(p.weightBp * 10000 / tw) : 0, item: { key: p.key, priceKey: p.cls === 'etf' || p.cls === 'usstock' ? 'td:' + sym : p.key, symbol: sym, name: p.name, cls: cls, currency: p.cur === 'USD' ? 'USD' : 'TRY', lot: p.cls === 'bist' ? 'whole' : 'fraction' } };
       });
       var skipped = P.positions.length - blocks.length;
       if (!blocks.length) { X.toast('Bu portföyde gerçek portföye hedef olarak uygulanabilecek (helal uygun hisse/fon/altın/ETF) varlık yok.'); return; }
-      applyBlocks(blocks, P.glide || AN.GLIDE_FOR_RISK[P.filters.risk], skipped ? skipped + ' varlık (döviz/kripto/helal olmayan) hedefe eklenmez.' : '');
+      applyBlocks(blocks, P.glide || AN.GLIDE_FOR_RISK[P.filters.risk], skipped ? skipped + ' varlık (döviz, kripto ya da helal uygunluğu "uygun" olmayan) hedefe eklenmez.' : '');
     }
     function applyBlocks(blocks, glide, extra) {
       var n = blocks.length;
@@ -593,7 +593,7 @@
             var a = s.assets.find(function (x) { return x.priceKey === pk || keyOfAsset(x) === b.item.key; });
             if (!a) { a = PF.newAssetFromSymbol(sym, b.item.currency || 'TRY', function () { return 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }); a.name = String(b.item.name).slice(0, 80); s.assets.push(a); }
             a.priceKey = pk; a.cls = b.item.cls; a.risk = b.tier; a.lot = b.item.lot || (b.item.cls === 'katilim_stock' || b.item.cls === 'halal_etf' ? 'whole' : 'fraction'); if (b.item.currency) a.currency = b.item.currency;
-            if (!a.halal || a.halal.status !== 'uygun') a.halal = { status: 'uygun', note: 'Portföy oluşturucu: ' + (b.item.cls === 'katilim_stock' ? 'Katılım Tüm endeksinde' : b.item.cls === 'halal_etf' ? 'Şer\'i endeks ETF' : b.item.cls === 'gold' ? 'Fiziki/peşin altın' : 'TEFAS İslami (katılım) etiketi'), source: 'Finans Pusulası analiz', date: X.today() };
+            if (!a.halal || a.halal.status !== 'uygun') a.halal = { status: 'uygun', note: 'Portföy oluşturucu: ' + (b.item.cls === 'katilim_stock' ? 'Katılım Tüm endeksinde' : b.item.cls === 'halal_etf' ? 'Şer\'i endeks ETF' : b.item.cls === 'gold' ? 'Fiziki/peşin altın' : b.item.cls === 'other' && b.item.currency === 'USD' ? 'SP Funds Şer\'i ETF portföyünde (ABD hissesi)' : 'TEFAS İslami (katılım) etiketi'), source: 'Finans Pusulası analiz', date: X.today() };
             byTier[b.tier].push({ a: a, w: b.shareOfTier });
           });
           ['safe', 'medium', 'risky'].forEach(function (k) {

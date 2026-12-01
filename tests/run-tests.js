@@ -837,6 +837,13 @@
                                                 r890.forEach(function (r) { console.log((r.ok ? '✓ ' : '✗ ') + r.name + (r.ok ? '' : '  → ' + r.err)); });
                                                 console.log('\n' + p890 + '/' + r890.length + ' v8.9.0 testi geçti · toplam ' + (passed + p5 + p6 + p7 + p71 + p8 + p81 + p82 + p83 + p84 + p85 + p86 + p861 + p87 + p871 + p872 + p873 + p874 + p875 + p880 + p881 + p882 + p890) + '/' + (results.length + r5.length + r6.length + r7.length + r71.length + r8.length + r81.length + r82.length + r83.length + r84.length + r85.length + r86.length + r861.length + r87.length + r871.length + r872.length + r873.length + r874.length + r875.length + r880.length + r881.length + r882.length + r890.length));
                                                 if (p890 !== r890.length) process.exit(1);
+                                                console.log('\n— v8.9.1 (site denetimi: gösterge, sayı biçimi, bildirim tekrarı, yardım eşleşmeleri, gerçekçilik uyarısı) —');
+                                                return require('./run-tests-v891.js').run().then(function (r891) {
+                                                  var p891 = r891.filter(function (r) { return r.ok; }).length;
+                                                  r891.forEach(function (r) { console.log((r.ok ? '✓ ' : '✗ ') + r.name + (r.ok ? '' : '  → ' + r.err)); });
+                                                  console.log('\n' + p891 + '/' + r891.length + ' v8.9.1 testi geçti · toplam ' + (passed + p5 + p6 + p7 + p71 + p8 + p81 + p82 + p83 + p84 + p85 + p86 + p861 + p87 + p871 + p872 + p873 + p874 + p875 + p880 + p881 + p882 + p890 + p891) + '/' + (results.length + r5.length + r6.length + r7.length + r71.length + r8.length + r81.length + r82.length + r83.length + r84.length + r85.length + r86.length + r861.length + r87.length + r871.length + r872.length + r873.length + r874.length + r875.length + r880.length + r881.length + r882.length + r890.length + r891.length));
+                                                  if (p891 !== r891.length) process.exit(1);
+                                                });
                                               });
                                             });
                                           });
