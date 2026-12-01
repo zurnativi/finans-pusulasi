@@ -1,7 +1,7 @@
 /* app.js — Arayüz. Hesaplar calc.js'te, para işlemleri money.js'te (tam sayı kuruş). */
 (function () {
   'use strict';
-  var M = window.Money, C = window.Calc, L = window.Ledger, P = window.ImportParse, S = window.Sample, Store = window.Store, AI = window.AI, PF = window.Portfolio, PUI = null, AUI = null, TUI = null, CD = window.ChartData, CH = window.Charts || null, SUI = null, HUI = null, RUI = null, SM = window.SyncMerge, CB = window.CryptoBox, ACC = null;
+  var M = window.Money, C = window.Calc, L = window.Ledger, P = window.ImportParse, S = window.Sample, Store = window.Store, AI = window.AI, PF = window.Portfolio, PUI = null, AUI = null, TUI = null, ASU = null, CD = window.ChartData, CH = window.Charts || null, SUI = null, HUI = null, RUI = null, SM = window.SyncMerge, CB = window.CryptoBox, ACC = null;
   var PD = window.PersonalData || null, PDui = null, AP = window.AutoPrice || null, APui = null;
   var txEdit = null, trEdit = null, state = null, lastSaved = null, undoStack = null, aiCfg = Store.loadAi(), chatLog = [], review = null, tab = 'ozet';
   var $ = function (sel, el) { return (el || document).querySelector(sel); };
@@ -1073,7 +1073,7 @@
     var lines = esc(t).split('\n'), out = '', inList = false;
     lines.forEach(function (l) {
       var m = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(l);
-      l = (m ? m[1] : l).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/^#{1,4}\s*(.*)$/, '<b>$1</b>');
+      l = (m ? m[1] : l).replace(/\[([^\]]+)\]\((#[A-Za-z0-9\/_%:.\-]*)\)/g, '<a href="$2">$1</a>').replace(/(^|\s)_([^_]+)_(?=\s|$)/g, '$1<em class="muted">$2</em>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/^#{1,4}\s*(.*)$/, '<b>$1</b>');
       if (m) { if (!inList) { out += '<ul>'; inList = true; } out += '<li>' + l + '</li>'; }
       else { if (inList) { out += '</ul>'; inList = false; } if (l.trim()) out += '<p>' + l + '</p>'; }
     });
@@ -1081,7 +1081,14 @@
   }
   function renderAssistant() {
     var prov = aiCfg.provider || '', p = AI.PROVIDERS[prov], models = (aiCfg.models || {})[prov] || {};
-    var h = '<h1>Yapay zekâ asistanı</h1><div class="grid two"><section class="card"><h2>Sağlayıcı ayarları</h2>' +
+    var h = '<h1>Asistan</h1>' + (ASU ? ASU.panelHead() : '');
+    h += '<section class="card ax-chat"><h2>Sohbet ' + tip('Portföyün, nakdin, Bugün paneli, senaryolar, profil ve kayıtlı portföylerin hakkında soru sor. Yerleşik asistan yalnızca sitedeki rakamları kullanır; bulut ya da kendi yapay zekân bağlıysa cevap oradan gelir ve kaynağı her mesajın üstünde yazar.') + '</h2><div class="chat" id="chat">' + (chatLog.length ? chatLog.map(function (m) { return '<div class="msg ' + m.role + '">' + (m.src ? '<span class="ax-src">' + esc(m.src) + '</span>' : '') + (m.role === 'assistant' ? mdLite(m.text) : esc(m.text)) + '</div>'; }).join('') : '<p class="muted">Bir soru sor veya aşağıdaki hazır sorulardan birini seç.</p>') + '</div>' +
+      '<div class="chips">' + (ASU ? ASU.chips() : ['Bugün ne yapmalıyım?']).map(function (q) { return '<button class="chip" data-ask="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</div>' +
+      '<form id="chat-form" class="row" style="flex-wrap:nowrap"><label class="sr" for="chat-in">Soru</label><textarea id="chat-in" rows="2" placeholder="Sorunu yaz… (Enter gönderir)"></textarea><button class="btn primary" type="submit">Gönder</button></form>' +
+      '<div class="row" style="margin-top:8px"><button class="btn small" data-act="chat-clear">Sohbeti temizle</button></div><p class="hint">Önemli kararlarda rakamları ilgili sayfadan kontrol et. Yatırım tavsiyesi değildir; yalnızca helal ve spot araçlar.</p></section>';
+    h += '<details class="card ax-adv"' + (prov ? ' open' : '') + '><summary><b>Yapay zekâ bağlantısı (isteğe bağlı)</b> <span class="muted">— bulut yapay zekâsı ya da kendi anahtarın</span></summary>' +
+      '<p class="hint"><b>Bulut yapay zekâsı:</b> hesabınla giriş yaptığında ve sunucuya yapay zekâ anahtarı eklendiğinde sohbet ve "Açıkla" yorumları kendiliğinden ona geçer; anahtar sunucuda durur, tarayıcıya gelmez. Şu an kullanılamıyorsa yerleşik asistan cevaplar.</p>' +
+      '<div><section><h2>Sağlayıcı ayarları</h2>' +
       '<div class="notice warn"><b>Anahtarların yalnızca bu cihazda saklanır</b> (tarayıcı depolaması). Yedek dosyasına girmez, hiçbir sunucuya gönderilmez; yalnızca seçtiğin sağlayıcıya istek atılırken kullanılır. Ortak bilgisayarda kullanıyorsan işin bitince anahtarı sil.</div>' +
       '<div class="field"><label for="ai-prov">Sağlayıcı</label><select id="ai-prov"><option value="">— seç —</option>' + Object.keys(AI.PROVIDERS).map(function (k) { return '<option value="' + k + '"' + (k === prov ? ' selected' : '') + '>' + esc(AI.PROVIDERS[k].label) + ' · ' + esc(AI.PROVIDERS[k].free) + '</option>'; }).join('') + '</select></div>';
     if (p) {
@@ -1094,10 +1101,7 @@
     }
     h += '<label class="row" style="margin-top:12px"><input type="checkbox" id="ai-ctx"' + (aiCfg.sendContext !== false ? ' checked' : '') + '> Verilerimin özetini soruyla birlikte gönder ' + tip('Asistanın sana özel cevap verebilmesi için bütçe, varlık ve hedef özetin gönderilir. İşaretini kaldırırsan sadece sorun gider.') + '</label>' +
       '<details style="margin-top:6px"><summary class="hint">Gönderilecek özeti gör</summary><pre style="white-space:pre-wrap;font-size:.8rem">' + esc(contextSummary()) + '</pre></details></section>';
-    h += '<section class="card"><h2>Sohbet</h2><div class="chat" id="chat">' + (chatLog.length ? chatLog.map(function (m) { return '<div class="msg ' + m.role + '">' + (m.role === 'assistant' ? mdLite(m.text) : esc(m.text)) + '</div>'; }).join('') : '<p class="muted">Bir soru sor veya aşağıdaki hazır sorulardan birini seç.</p>') + '</div>' +
-      '<div class="chips">' + ['Bu ay ne yapmalıyım?', 'Bütçemde nerede tasarruf edebilirim?', 'Hedefime zamanında ulaşabilir miyim?', 'Katılım fonu ve kira sertifikası nedir?', 'Grafikteki üç senaryo ne anlama geliyor?'].map(function (q) { return '<button class="chip" data-ask="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</div>' +
-      '<form id="chat-form" class="row" style="flex-wrap:nowrap"><label class="sr" for="chat-in">Soru</label><textarea id="chat-in" rows="2" placeholder="Sorunu yaz… (Enter gönderir)"></textarea><button class="btn primary" type="submit">Gönder</button></form>' +
-      '<div class="row" style="margin-top:8px"><button class="btn small" data-act="chat-clear">Sohbeti temizle</button></div><p class="hint">Asistanın cevapları yanlış olabilir; önemli kararlarda rakamları kontrol et. Yatırım tavsiyesi değildir.</p></section></div>';
+    h += '</div></details>';
     return h;
   }
   function saveAiFromForm() {
@@ -1110,7 +1114,11 @@
   }
   function ask(q) {
     q = (q || '').trim(); if (!q) return;
-    if (!aiReady()) { toast('Önce bir sağlayıcı seçip anahtarını gir.'); return; }
+    if (!aiReady()) {
+      if (!ASU) { toast('Asistan yüklenemedi.'); return; }
+      ASU.ask(q, chatLog, function (pending) { if (tab !== 'asistan') return; render(); var c = $('#chat'); if (!c) return; if (pending) c.insertAdjacentHTML('beforeend', '<div class="msg assistant" id="thinking"><span class="spinner"></span> Düşünüyor…</div>'); c.scrollTop = c.scrollHeight; });
+      return;
+    }
     chatLog.push({ role: 'user', text: q });
     var history = chatLog.filter(function (m) { return m.role !== 'error'; }).slice(-10).map(function (m) { return { role: m.role, text: m.text }; });
     history = history.reduce(function (acc, m) { var last = acc[acc.length - 1]; if (last && last.role === m.role) last.text += '\n\n' + m.text; else acc.push({ role: m.role, text: m.text }); return acc; }, []);
@@ -1118,7 +1126,7 @@
     if (aiCfg.sendContext !== false) history[history.length - 1] = { role: 'user', text: 'Kullanıcının güncel finans özeti (uygulama hesapladı):\n' + contextSummary() + '\n\nSoru: ' + q };
     render();
     var chat = $('#chat'); if (chat) { chat.insertAdjacentHTML('beforeend', '<div class="msg assistant" id="thinking"><span class="spinner"></span> Düşünüyor…</div>'); chat.scrollTop = chat.scrollHeight; }
-    AI.chat(aiCfg, SYSTEM, history, false).then(function (t) { chatLog.push({ role: 'assistant', text: t || '(boş yanıt)' }); }, function (e) { chatLog.push({ role: 'error', text: e.message }); })
+    AI.chat(aiCfg, SYSTEM, history, false).then(function (t) { chatLog.push({ role: 'assistant', text: t || '(boş yanıt)', src: 'Yapay zekâ · ' + AI.PROVIDERS[aiCfg.provider].label }); }, function (e) { chatLog.push({ role: 'error', text: e.message }); })
       .then(function () { if (tab === 'asistan') { render(); var c = $('#chat'); if (c) c.scrollTop = c.scrollHeight; } });
   }
 
@@ -1850,6 +1858,7 @@
     if (AUI) AUI.afterRender();
     if (window.Help) { try { window.Help.inject(vw, tab, sub); } catch (e) { console.warn('yardım', e); } }
     if (SUI) SUI.afterRender();
+    if (ASU) try { ASU.afterRender(); } catch (e) { console.error(e); }
     try { a11yLabels(vw); } catch (e) { /* yalnız erişilebilirlik */ }
     updateBadge();
   }
@@ -1909,6 +1918,7 @@
     var act = t.dataset.act;
     if (SUI && SUI.onClick(act, t)) return;
     if (RUI && RUI.onClick(act, t)) return;
+    if (ASU && ASU.onClick(t)) return;
     if (TUI && TUI.onClick(t, e)) return;
     var A = {
       'tx-edit': function () { txEdit = t.dataset.id; render(); var d = $('#txe-desc'); if (d) { d.focus(); d.select(); } },
@@ -2209,6 +2219,14 @@
           S: S, SM: SM, loadScript: loadScript, aui: function () { return AUI; }, snapshot: function (r) { return SUI && SUI.snapshot ? SUI.snapshot(r) : Promise.resolve(); },
           addSnapshot: function (obj, r) { return Store.addSnapshot(obj, r, SM ? SM.counts(obj) : null).catch(function (e) { console.error(e); }); } });
       } catch (e) { console.error(e); ACC = null; }
+    }
+    // v8.13.0: asistan (yerleşik → bulut yapay zekâsı → kendi anahtarın) ve "Açıkla" düğmeleri
+    if (window.AssistUI && window.Assist) {
+      try {
+        ASU = window.AssistUI({ state: function () { return state; }, today: today, calc: function () { return PUI.calc(); }, aui: function () { return AUI; }, tui: function () { return TUI; }, acc: function () { return ACC; },
+          aiReady: aiReady, aiChat: function (sys, hist) { return AI.chat(aiCfg, sys, hist, false); }, mdLite: mdLite, esc: esc, tab: function () { return tab; },
+          go: function (h) { if (location.hash !== h) location.hash = h; else render(); }, ask: function (q) { ask(q); }, render: function () { if (state) render(); } });
+      } catch (e) { console.error(e); ASU = null; }
     }
     APui = AP ? AP.create({ state: function () { return state; }, mutate: mutate, render: function () { if (state) render(); }, toast: toast, esc: esc, tl: tl, today: today, dateLabel: dateLabel, afterApply: function () { try { if (recordNw()) persist(); } catch (e) { console.error(e); } } }) : null;
     PDui = PD ? PD.ui({ state: function () { return state; }, restoreState: restoreState, snapshot: SUI.snapshot, toast: toast, esc: esc }) : null;

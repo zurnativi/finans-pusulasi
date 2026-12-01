@@ -432,7 +432,7 @@
         return '<li class="' + (x.done ? 'done' : '') + '"><span class="acct-ck" aria-hidden="true">' + (x.done ? '✓' : '') + '</span>' + inner + (x.done ? ' <span class="sr">(tamam)</span>' : '') + '</li>';
       }).join('') + '</ol></section>';
     }
-    function wantsWelcome() { var s = X.state(); return !!(user && s && !s.isExample && A.realCount(s) === 0); }
+    function wantsWelcome() { var s = X.state(); if (!(user && s && !s.isExample)) return false; var c = A.counts(s); return Object.keys(c).every(function (k) { return k === 'sanalPortfoy' || !c[k]; }); } // yalnız kayıtlı sanal portföy varken de hoş geldin paneli kalır
     function welcomePage() {
       var h = '<h1>Hoş geldin' + (user && user.email ? ', ' + esc(shortName()) : '') + ' 👋</h1>';
       if (status.kind === 'not-ready') h += '<div class="notice warn">' + esc(status.msg || 'Hesap sistemi hazırlanıyor.') + '</div>';
@@ -506,7 +506,10 @@
       var ah = A.parseAuthHash(INITIAL_HASH);
       if (ah) {
         try { history.replaceState(null, '', location.pathname + location.search + '#ozet'); } catch (e) { /* */ }
-        if (ah.error) { X.toast(/expired|invalid/i.test(ah.error) ? 'Bağlantının süresi dolmuş ya da geçersiz. Yeniden giriş yap veya yeni bağlantı iste.' : 'Doğrulama tamamlanamadı: ' + ah.error); }
+        if (ah.error) {
+          X.toast(/expired|invalid/i.test(ah.error) ? 'Bağlantının süresi dolmuş ya da geçersiz (daha önce kullanılmış olabilir). Yeniden giriş yap veya yeni bağlantı iste.' : 'Doğrulama tamamlanamadı: ' + ah.error);
+          if (hasStoredSession()) client().then(function (c) { return c.auth.getSession(); }).catch(function (e) { console.warn('oturum', e && e.message); });
+        }
         else if (ah.accessToken && ah.refreshToken) {
           client().then(function (c) { return c.auth.setSession({ access_token: ah.accessToken, refresh_token: ah.refreshToken }); }).then(function (r) {
             if (r.error) throw r.error;
@@ -522,7 +525,7 @@
     }
     return {
       start: start, onSaved: onSaved, homeTop: homeTop, wantsWelcome: wantsWelcome, welcomePage: welcomePage, settingsCards: settingsCards, signedIn: function () { return !!user; },
-      profile: function () { return prof; }, openAuth: authModal, openProfile: profileModal, syncNow: syncNow,
+      profile: function () { return prof; }, token: function () { return user ? client().then(function (c) { return c.auth.getSession(); }).then(function (r) { return r && r.data && r.data.session ? r.data.session.access_token : null; }).catch(function () { return null; }) : Promise.resolve(null); }, openAuth: authModal, openProfile: profileModal, syncNow: syncNow,
       _debug: function () { return { user: user, meta: meta, status: status, prof: prof, models: models, busy: busy }; }
     };
   };

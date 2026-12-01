@@ -1,4 +1,4 @@
-/* today-ui.js — v8.11.0: Ana sayfadaki "Bugün ne yapmalıyım?" paneli, Nakit (gerçek + sanal portföy) ve "Gelişmeler ve senaryolar" arayüzü.
+/* today-ui.js — v8.11.0 (v8.13.0: Açıkla düğmeleri): Ana sayfadaki "Bugün ne yapmalıyım?" paneli, Nakit (gerçek + sanal portföy) ve "Gelişmeler ve senaryolar" arayüzü.
  * Hesap mantığı saf modüllerde (decide.js, cash.js, scen.js; testli). Burası yalnızca veriyi toplar ve çizer. Veri uydurulmaz: alınamayan her şey ekranda "yok" diye yazılır.
  * Yatırım tavsiyesi değildir; uygulama emir veremez. */
 (function () {
@@ -156,7 +156,7 @@
     function itemHtml(it) {
       var g = GL[it.group] || GL.bekle, lv = it.levels || {}, cur = lv.cur || 'TRY';
       var h = '<li class="td-item ' + g[1] + '" data-id="' + esc(it.id) + '"><div class="td-top"><span class="td-badge ' + g[1] + '">' + esc(it.action) + '</span> <a class="td-name" href="' + esc(it.link) + '">' + esc(it.name) + '</a>' +
-        (it.score != null ? ' <span class="td-chip">Skor ' + Math.round(it.score) + '</span>' : '') + (it.conf ? ' <span class="td-chip td-c-' + (it.conf.label === 'Yüksek' ? 'hi' : it.conf.label === 'Orta' ? 'mid' : 'lo') + '">Güven: ' + esc(it.conf.label) + '</span>' : '') + (it.stale ? ' <span class="td-chip td-c-lo">Veri eski</span>' : '') + '</div>';
+        (it.score != null ? ' <span class="td-chip">Skor ' + Math.round(it.score) + '</span>' : '') + (it.conf ? ' <span class="td-chip td-c-' + (it.conf.label === 'Yüksek' ? 'hi' : it.conf.label === 'Orta' ? 'mid' : 'lo') + '">Güven: ' + esc(it.conf.label) + '</span>' : '') + (it.stale ? ' <span class="td-chip td-c-lo">Veri eski</span>' : '') + ' <button type="button" class="btn small ax-btn" data-act="ax-item" data-id="' + esc(it.id) + '" title="Bu öneriyi sade dille açıkla">💡 Açıkla</button></div>';
       var rs = it.reasons || [];
       h += '<ul class="td-why">' + rs.slice(0, 3).map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>';
       if (rs.length > 3) h += '<details class="td-more"><summary>Diğer gerekçeler (' + (rs.length - 3) + ')</summary><ul class="td-why">' + rs.slice(3).map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul></details>';
@@ -297,7 +297,7 @@
     }
     function scCard(sc, d) {
       var dt = { stres: d.sd && d.sd.stres, analogs: d.sd && d.sd.analogs }, fac = SC.factorsFor(sc, dt), P = SC.PRESETS[sc.preset], id = esc(sc.id);
-      var h = '<article class="td-sc' + (sc.active === false ? ' td-off' : '') + '"><div class="td-sc-top"><b>' + esc(SC.labelOf(sc)) + '</b> <span class="td-chip">Senin ağırlığın %' + Math.round((sc.prob || 0) * 100) + '</span> <span class="td-chip">Vade ≈ ' + (sc.horizonM || 6) + ' ay</span>' + (sc.active === false ? ' <span class="td-chip td-c-lo">Kapalı</span>' : '') + '</div>';
+      var h = '<article class="td-sc' + (sc.active === false ? ' td-off' : '') + '"><div class="td-sc-top"><b>' + esc(SC.labelOf(sc)) + '</b> <span class="td-chip">Senin ağırlığın %' + Math.round((sc.prob || 0) * 100) + '</span> <span class="td-chip">Vade ≈ ' + (sc.horizonM || 6) + ' ay</span>' + (sc.active === false ? ' <span class="td-chip td-c-lo">Kapalı</span>' : '') + ' <button type="button" class="btn small ax-btn" data-act="ax-scen" data-id="' + id + '" title="Bu senaryoyu sade dille açıkla">💡 Açıkla</button></div>';
       if (P && P.what) h += '<p class="muted">' + esc(P.what) + '</p>';
       if (sc.note) h += '<p class="muted">Notun: ' + esc(sc.note) + '</p>';
       h += '<div class="btnrow"><label class="td-pin">Ağırlık % <input class="td-p" data-id="' + id + '" type="number" min="0" max="100" step="5" value="' + Math.round((sc.prob || 0) * 100) + '" aria-label="Olasılık ağırlığı yüzde"></label>' +
