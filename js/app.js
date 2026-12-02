@@ -677,7 +677,7 @@
         pages.push(lines.map(function (l) { return l.items.sort(function (a, b) { return a.x - b.x; }).map(function (i) { return i.s; }).join(' '); }).join('\n'));
       });
     })(i);
-    return chain.then(function () { return pages.join('\n'); });
+    return chain.then(function () { return pages.join('\n\f\n'); });
   }
   function pdfToImages(pdf, maxPages) {
     var out = [], chain = Promise.resolve(), n = Math.min(pdf.numPages, maxPages || 5);

@@ -1,4 +1,4 @@
-/* v8.16.0 testleri: Ekstre detayı / ekstre okuyucu — banka dökümünde kart ödemesi tanıma (transfer, gider değil), kart eşleştirme (son 4 hane),
+/* v8.16.1 testleri: Ekstre detayı / ekstre okuyucu — banka dökümünde kart ödemesi tanıma (transfer, gider değil), kart eşleştirme (son 4 hane),
  * ekstre dönemi hesabı, kart ekstre görünümü (kategori toplamları, taksit, borç kontrolü, ödenen/kalan, "ekstre detayı bekleniyor"), çift sayım yok;
  * banka dökümü kategori kuralları (maaş Sağlık değil, kira FAST, bağış); arayüz bağlantıları; sürüm. */
 'use strict';
@@ -69,7 +69,7 @@ module.exports.run = function () {
     ok(/'stmt-read': function/.test(app) && /stmtTarget = \{ cardId: cid, ym: ym, payId: pid \}/.test(app) && /id="stmt-text"/.test(app) && /'stmt-paste': function/.test(app), 'ekstre okuyucu');
     ok(/function cardStatementsHtml\(a\)/.test(app) && /cardStatementsHtml\(a\) \+ '<\/section>'/.test(app) && /ekstre detayı bekleniyor/.test(app), 'kartın Ekstreler bölümü');
     ok(/cardPayHtml\(t, stmtCache\)/.test(app) && /data-paycard=/.test(app), 'işlem satırı');
-    ok(/js\/statements\.js\?v=8\.16\.0/.test(idx) && idx.indexOf('statements.js') < idx.indexOf('js/app.js') && /'statements'/.test(sw), 'yüklenir ve çevrimdışı önbellekte');
+    ok(/js\/statements\.js\?v=8\.16\.1/.test(idx) && idx.indexOf('statements.js') < idx.indexOf('js/app.js') && /'statements'/.test(sw), 'yüklenir ve çevrimdışı önbellekte');
     ok(/'Ekstre okuyucu'/.test(help) && /'Hesap bağlantısı'/.test(help) && /'Ekstre dönemi'/.test(help));
   });
   test('Veri doğrulama ekstre alanlarını korur (card.statements, card.last4, tx.cardPay, tx.stmt)', function () {
@@ -79,9 +79,9 @@ module.exports.run = function () {
     var v = S.validateState(JSON.parse(JSON.stringify(s)));
     eq(v.accounts[0].card.last4, '0729'); eq(v.accounts[0].card.statements['2026-11'].total, 100); eq(v.transactions.filter(function (t) { return t.id === 'p1'; })[0].cardPay, { cardId: 'c1', stmt: '2026-11' }); eq(v.transactions.filter(function (t) { return t.id === 'l1'; })[0].stmt, '2026-11');
   });
-  test('Sürüm 8.16.0; migrate/bgwatch/portföy iş akışı değişmedi', function () {
+  test('Sürüm 8.16.1; migrate/bgwatch/portföy iş akışı değişmedi', function () {
     var idx = rd('index.html'), sw = rd('sw.js');
-    eq(IB.APP_VERSION, '8.16.0'); ok(/VERSION = '8\.16\.0'/.test(sw)); ok((idx.match(/\?v=8\.16\.0/g) || []).length >= 63 && idx.indexOf('?v=8.15' + '.1') < 0);
+    eq(IB.APP_VERSION, '8.16.1'); ok(/VERSION = '8\.16\.1'/.test(sw)); ok((idx.match(/\?v=8\.16\.1/g) || []).length >= 63 && idx.indexOf('?v=8.15' + '.1') < 0);
     var d = require('child_process').execSync('git diff 9e176d03 -- js/migrate.js js/bgwatch.js js/bgwatch-ui.js .github/workflows/market-portfolio.yml', { cwd: ROOT }).toString(); eq(d, '');
   });
   return Promise.all(tests.map(function (t) { return Promise.resolve().then(t.fn).then(function () { return { name: t.name, ok: true }; }, function (e) { return { name: t.name, ok: false, err: e.message }; }); }));

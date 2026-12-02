@@ -1,4 +1,4 @@
-/* v8.16.0 testleri: Net varlık grafiği ilk günden görünür (işlemlerden geriye dönük günlük seri, bugünkü değere çıpalı, tahmin edilenler etiketli),
+/* v8.16.1 testleri: Net varlık grafiği ilk günden görünür (işlemlerden geriye dönük günlük seri, bugünkü değere çıpalı, tahmin edilenler etiketli),
  * net varlık günlük kayıtları bulut eşitlemesine girer (birleşir, çıkışta/yeni cihazda kaybolmaz), eşitlenmişken "yedek al" rahatsız etmez; sürüm. */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -85,9 +85,9 @@ module.exports.run = function () {
     ok(/PF\.nwBackfill\(state, today\(\), hist\)/.test(app) && /işlemlerinden hesaplandı/.test(app) && /backPending/.test(app) && /hesaplanıyor/.test(app));
     ok(/kendiliğinden kaydedilir; birkaç gün sonra/.test(app), 'boş durum metni kaldı (işlem yokken)');
   });
-  test('Sürüm 8.16.0; migrate/bgwatch/portföy iş akışı değişmedi', function () {
+  test('Sürüm 8.16.1; migrate/bgwatch/portföy iş akışı değişmedi', function () {
     var idx = rd('index.html'), sw = rd('sw.js');
-    eq(IB.APP_VERSION, '8.16.0'); ok(/VERSION = '8\.16\.0'/.test(sw)); ok((idx.match(/\?v=8\.16\.0/g) || []).length >= 62 && idx.indexOf('?v=8.15.0') < 0);
+    eq(IB.APP_VERSION, '8.16.1'); ok(/VERSION = '8\.16.1'/.test(sw)); ok((idx.match(/\?v=8\.16.1/g) || []).length >= 62 && idx.indexOf('?v=8.15.0') < 0);
     var d = require('child_process').execSync('git diff 9e176d03 -- js/migrate.js js/bgwatch.js js/bgwatch-ui.js .github/workflows/market-portfolio.yml', { cwd: ROOT }).toString(); eq(d, '');
   });
   return Promise.all(tests.map(function (t) { return Promise.resolve().then(t.fn).then(function () { return { name: t.name, ok: true }; }, function (e) { return { name: t.name, ok: false, err: e.message }; }); }));

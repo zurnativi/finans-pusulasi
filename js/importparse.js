@@ -49,14 +49,14 @@
   var CATEGORY_RULES = [
     ['Transfer', ['tesekkur', 'teşekkür', 'kart ödemesi', 'kart borcu ödeme', 'hesaplar arası', 'virman', 'kk tahsilat', 'kk ödeme', 'kredi kartı ödeme', 'altın mevduat', 'gümüş mevduat', 'menkul değerler', 'kripto varlık', 'fon satış', 'yatırım hesab', 'hesap devir', 'devir']],
     ['Gelir', ['maaş', 'maas', 'ücret ödemesi', 'salary', 'gelen havale', 'gelen eft', 'gelen fast', 'kira geliri', 'prim', 'ikramiye', 'ek ödeme', 'teşvik', 'nöbet', 'fark ödeme', 'döner sermaye']],
-    ['Market', ['migros', 'a101', 'bim ', 'bim/', 'şok ', 'sok market', 'carrefour', 'macro', 'file market', 'hakmar', 'kim market', 'onur market', 'market', 'bakkal', 'manav', 'kasap', 'getir büyük', 'tarım kredi']],
-    ['Yeme-içme', ['yemeksepeti', 'getir yemek', 'trendyol yemek', 'restoran', 'restaurant', 'cafe', 'kafe', 'kahve', 'starbucks', 'burger', 'pizza', 'döner', 'lokanta', 'pastane', 'simit']],
-    ['Ulaşım', ['opet', 'shell', 'petrol ofisi', ' po ', 'bp ', 'total', 'aytemiz', 'akaryakıt', 'istanbulkart', 'metro', 'otobüs', 'uber', 'bitaksi', 'taksi', 'otopark', 'hgs', 'ogs', 'pegasus', 'thy', 'türk hava', 'ajet', 'tcdd', 'marti']],
-    ['Faturalar', ['turkcell', 'vodafone', 'türk telekom', 'turk telekom', 'superonline', 'türknet', 'igdaş', 'igdas', 'başkentgaz', 'enerjisa', 'ck enerji', 'elektrik', 'doğalgaz', 'dogalgaz', 'iski', 'aski', 'su idaresi', 'fatura', 'aidat', 'abone no', 'aboneno', 'gaznet', 'mepaş']],
+    ['Market', ['migrosone', 'gross', 'kuruyemi', 'salimoğulları', 'mutlu gıda', 'sual gıda', 'yağcılar gıda', 'migros', 'a101', 'bim ', 'bim/', 'şok ', 'sok market', 'carrefour', 'macro', 'file market', 'hakmar', 'kim market', 'onur market', 'market', 'bakkal', 'manav', 'kasap', 'getir büyük', 'tarım kredi']],
+    ['Yeme-içme', ['coffee', 'coffe', 'etliekmek', 'köfte', 'kofte', 'köfteci', 'pilavcı', 'pilavci', 'tost', 'tatlıcı', 'çiğköfte', 'yemekpay', 'yemek sepet', 'tıklagelsin', 'tiklagelsin', 'kantin', 'kiosk', 'lavanta fest', 'yemeksepeti', 'getir yemek', 'trendyol yemek', 'restoran', 'restaurant', 'cafe', 'kafe', 'kahve', 'starbucks', 'burger', 'pizza', 'döner', 'lokanta', 'pastane', 'simit']],
+    ['Ulaşım', ['petro', 'obilet', 'otomobil', 'motorlu', 'opet', 'shell', 'petrol ofisi', ' po ', 'bp ', 'total', 'aytemiz', 'akaryakıt', 'istanbulkart', 'metro', 'otobüs', 'uber', 'bitaksi', 'taksi', 'otopark', 'hgs', 'ogs', 'pegasus', 'thy', 'türk hava', 'ajet', 'tcdd', 'marti']],
+    ['Faturalar', ['tt net', 'ttnet', 'ahlpay', 'enerya', 'konya su', 'paycell/fatura', 'sigorta', 'konas sig', 'unico', 'turkcell', 'vodafone', 'türk telekom', 'turk telekom', 'superonline', 'türknet', 'igdaş', 'igdas', 'başkentgaz', 'enerjisa', 'ck enerji', 'elektrik', 'doğalgaz', 'dogalgaz', 'iski', 'aski', 'su idaresi', 'fatura', 'aidat', 'abone no', 'aboneno', 'gaznet', 'mepaş']],
     ['Kira/Konut', ['kira', 'emlak', 'site yönetim', 'yurt ücret']],
     ['Sağlık', ['eczane', 'hastane', 'klinik', 'diş', 'medikal', 'optik', 'sağlık']],
-    ['Giyim', ['lc waikiki', 'lcw', 'defacto', 'koton', 'zara', 'h&m', 'mavi', 'boyner', 'flo', 'colin', 'giyim', 'ayakkabı']],
-    ['Abonelik/Eğlence', ['netflix', 'spotify', 'youtube', 'disney', 'exxen', 'blutv', 'amazon prime', 'apple.com', 'google play', 'steam', 'sinema', 'playstation']],
+    ['Giyim', ['lc waikiki', 'lcw', 'lcwaikiki', 'flo mağaza', 'defacto', 'koton', 'zara', 'h&m', 'mavi', 'boyner', 'flo', 'colin', 'giyim', 'ayakkabı']],
+    ['Abonelik/Eğlence', ['investing.com', 'perplexity', 'bilardo', 'joy planet', 'netflix', 'spotify', 'youtube', 'disney', 'exxen', 'blutv', 'amazon prime', 'apple.com', 'google play', 'steam', 'sinema', 'playstation']],
     ['Alışveriş', ['trendyol', 'hepsiburada', 'amazon', 'n11', 'teknosa', 'mediamarkt', 'vatan', 'ikea', 'koçtaş', 'bauhaus', 'çiçeksepeti']],
     ['Eğitim', ['okul', 'kurs', 'üniversite', 'kitap', 'd&r', 'kırtasiye', 'udemy']],
     ['Bağış/Zekat', ['bağış', 'bagis', 'zekat', 'sadaka', 'vakıf', 'dernek', 'kızılay', 'ihh', 'gazze', 'darüşşafaka', 'yardım türü']],
@@ -222,12 +222,15 @@
   var DATE_START_RE = /^\s*(\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}\s+[A-Za-zÇĞİÖŞÜçğıöşü]+\.?\s+\d{4})/;
   function parseTextLines(text, sign) {
     sign = sign || 1;
-    var lines = String(text || '').split(/\r?\n/), out = [], totals = [];
+    var lines = String(text || '').split(/\r?\n/), out = [], totals = [], breaks = [];
     lines.forEach(function (line) {
+      if (line.indexOf('\f') >= 0) breaks.push(out.length); // sayfa sonu (PDF)
       var l = line.replace(/\s+/g, ' ').trim(); if (!l) return;
       var tl = trLower(l);
       var amtMatches = l.match(AMOUNT_RE) || [];
       if (/(genel toplam|toplam tutar|dönem borcu|toplam borç|^toplam|ödenecek tutar|toplam:)/.test(tl) && amtMatches.length) {
+        if (/%/.test(l)) return; // faiz oranı açıklama cümlesi ("dönem borcu 30.000 TL altı ise %3,25…") toplam değildir
+        if (/\busd\b|\beur\b/.test(tl) && !/\btl\b/.test(tl)) return; // döviz dönem borcu (0,00 USD) TL toplamının yerine geçmesin
         var tv = M.parse(amtMatches[amtMatches.length - 1].replace(/\s/g, ''));
         if (tv != null) totals.push({ label: l.slice(0, 60), amount: Math.abs(tv) });
         return;
@@ -239,16 +242,34 @@
       var dm2 = DATE_START_RE.exec(rest); if (dm2 && parseDate(dm2[1])) rest = rest.slice(dm2[0].length).trim();
       var amts = [], re = new RegExp(AMOUNT_RE.source, 'g'), mm;
       while ((mm = re.exec(rest))) {
-        var v = M.parse(mm[0].replace(/\s/g, ''));
-        if (v != null && /[.,]\d{1,2}\)?(\s?(TL|₺))?(\s?[-+BA])?$/.test(mm[0].trim())) amts.push({ v: v, idx: mm.index, raw: mm[0] });
+        var raw0 = mm[0].replace(/\s/g, ''), v = M.parse(raw0), cr = false;
+        if (v == null && /\+$/.test(raw0)) { v = M.parse(raw0.replace(/\+$/, '')); cr = v != null; } // "51.057,01+" = kart ekstresinde alacak/ödeme
+        if (v != null && /[.,]\d{1,2}\)?(\s?(TL|₺))?(\s?[-+BA])?$/.test(mm[0].trim())) amts.push({ v: v, idx: mm.index, raw: mm[0], cr: cr });
       }
       if (!amts.length) return;
-      var first = amts[0];
-      var desc = rest.slice(0, first.idx).trim().replace(/\s+[-–]\s*$/, '');
-      var row = { date: date, rawDate: dm[1], description: desc, amount: first.v * sign, source: 'metin', rawLine: l };
+      if (amts[0].v === 0 && amts.length > 1) return; // 0,00 TL + Bankkart Lira (puanla ödeme) satırı: TL harcaması yok
+      var first = amts[0], im = amts.length > 1 ? /[İIiı][sş]lemin\s+(\d{1,2})\s*\/\s*(\d{1,2})\s+taksidi/i.exec(rest) : null, desc, row;
+      if (im) { // "… 160.000,00 TL İşlemin 4/9 Taksidi  17.777,77": satırın tutarı taksit tutarıdır (sonuncu), ilki plan toplamı
+        var after = amts.filter(function (z) { return z.idx >= im.index + im[0].length; }), last = after.length ? after[0] : amts[amts.length - 1], base = rest.slice(0, first.idx).trim().replace(/^\d{1,2}\/\d{1,2}\s+/, ''), sonradan = /^sonradan taksit\s+/i.test(base);
+        base = base.replace(/^sonradan taksit\s+/i, '').replace(/\s+\d{1,2}\.\s*tak(sit)?\.?\s*$/i, '').replace(/\s+\d{1,2}\.\s*tak(sit)?\.?(?=\s)/i, '').replace(/\s+/g, ' ').trim();
+        desc = base + (sonradan ? ' (sonradan)' : '') + ' Taksit ' + im[1] + '/' + im[2] + ' (plan toplamı ' + first.raw.replace(/\s?(TL|₺)$/i, '').trim() + ' TL)';
+        row = { date: date, rawDate: dm[1], description: desc, amount: (last.cr ? 1 : sign) * last.v, source: 'metin', rawLine: l };
+        out.push(row); return;
+      }
+      desc = rest.slice(0, first.idx).trim().replace(/\s+[-–]\s*$/, '');
+      row = { date: date, rawDate: dm[1], description: desc, amount: (first.cr ? 1 : sign) * first.v, source: 'metin', rawLine: l };
       if (amts.length > 1) row.note = 'Satırda ' + amts.length + ' tutar var; ilki alındı (diğeri bakiye olabilir)';
       out.push(row);
     });
+    // PDF sayfa geçişinde bir önceki sayfanın son satırları yeni sayfanın başında tekrarlanıyorsa bir kez say
+    function same(a, b) { return a.date === b.date && a.description === b.description && a.amount === b.amount; }
+    for (var bi = breaks.length - 1; bi >= 0; bi--) {
+      var b0 = breaks[bi], prevStart = bi > 0 ? breaks[bi - 1] : 0, nextEnd = bi + 1 < breaks.length ? breaks[bi + 1] : out.length, plen = b0 - prevStart, nlen = nextEnd - b0;
+      for (var k = Math.min(plen, nlen); k > 0; k--) {
+        var okk = true; for (var j = 0; j < k; j++) if (!same(out[b0 - k + j], out[b0 + j])) { okk = false; break; }
+        if (okk) { out.splice(b0, k); break; }
+      }
+    }
     return { rows: out, totals: totals };
   }
 

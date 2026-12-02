@@ -898,6 +898,12 @@
                                                                     r8160.forEach(function (r) { console.log((r.ok ? '✓ ' : '✗ ') + r.name + (r.ok ? '' : '  → ' + r.err)); });
                                                                     console.log('\n' + p8160 + '/' + r8160.length + ' v8.16.0 testi geçti · toplam ' + (pAll + p8140 + p8141 + p8150 + p8151 + p8160) + '/' + (rAll + r8140.length + r8141.length + r8150.length + r8151.length + r8160.length));
                                                                     if (p8160 !== r8160.length) process.exit(1);
+                                                                    return require('./run-tests-v8161.js').run().then(function (r8161) {
+                                                                      var p8161 = r8161.filter(function (r) { return r.ok; }).length;
+                                                                      r8161.forEach(function (r) { console.log((r.ok ? '✓ ' : '✗ ') + r.name + (r.ok ? '' : '  → ' + r.err)); });
+                                                                      console.log('\n' + p8161 + '/' + r8161.length + ' v8.16.1 testi geçti · toplam ' + (pAll + p8140 + p8141 + p8150 + p8151 + p8160 + p8161) + '/' + (rAll + r8140.length + r8141.length + r8150.length + r8151.length + r8160.length + r8161.length));
+                                                                      if (p8161 !== r8161.length) process.exit(1);
+                                                                    });
                                                                   });
                                                                 });
                                                               });

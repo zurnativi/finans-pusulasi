@@ -83,14 +83,14 @@ module.exports.run = function () {
   });
   test('Arayüz: assist.js < assist-ui.js < app.js, çevrimdışı kabukta; Bugün ve senaryo kartlarında "Açıkla"; app.js yerleşik asistana düşer; mdLite yalnız # bağlantı üretir', function () {
     var idx = rd('index.html'), sw = rd('sw.js'), app = rd('js/app.js'), tu = rd('js/today-ui.js'), ui = rd('js/assist-ui.js');
-    var i = function (n) { return idx.indexOf('js/' + n + '.js?v=8.16.0'); };
+    var i = function (n) { return idx.indexOf('js/' + n + '.js?v=8.16.1'); };
     ok(i('account-ui') > 0 && i('assist') > i('account-ui') && i('assist-ui') > i('assist') && i('app') > i('assist-ui'), 'sıra'); ok(/'assist', 'assist-ui', 'app'/.test(sw));
     ok(/data-act="ax-item"/.test(tu) && /data-act="ax-scen"/.test(tu) && /ASU\.onClick\(t\)/.test(app) && /ASU\.ask\(q, chatLog/.test(app) && /ASU\.panelHead\(\)/.test(app));
     ok(/\(#\[A-Za-z0-9/.test(app), 'mdLite bağlantıları yalnız # ile başlar'); ok(/functions\/v1\/assistant/.test(ui) && /until: Date\.now\(\)/.test(ui));
   });
-  test('Sürüm 8.16.0 her yerde; migrate.js / arka plan izleme dokunulmadı', function () {
+  test('Sürüm 8.16.1 her yerde; migrate.js / arka plan izleme dokunulmadı', function () {
     var idx = rd('index.html'), sw = rd('sw.js');
-    eq(IB.APP_VERSION, '8.16.0'); ok(/VERSION = '8\.16\.0'/.test(sw)); ok((idx.match(/\?v=8\.16\.0/g) || []).length >= 62 && idx.indexOf('?v=8.12') < 0);
+    eq(IB.APP_VERSION, '8.16.1'); ok(/VERSION = '8\.16.1'/.test(sw)); ok((idx.match(/\?v=8\.16.1/g) || []).length >= 62 && idx.indexOf('?v=8.12') < 0);
     var cp = require('child_process'), d = cp.execSync('git diff 9e176d03 -- js/migrate.js js/bgwatch.js js/bgwatch-ui.js .github/workflows/market-portfolio.yml', { cwd: ROOT }).toString(); eq(d, '');
   });
   return Promise.all(tests.map(function (t) { return Promise.resolve().then(t.fn).then(function () { return { name: t.name, ok: true }; }, function (e) { return { name: t.name, ok: false, err: e.message }; }); }));
