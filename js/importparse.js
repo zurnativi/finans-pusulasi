@@ -47,23 +47,23 @@
 
   /* ---------- Kategori önerisi ---------- */
   var CATEGORY_RULES = [
-    ['Transfer', ['tesekkur', 'teşekkür', 'kart ödemesi', 'kart borcu ödeme', 'hesaplar arası', 'virman']],
-    ['Gelir', ['maaş', 'maas', 'ücret ödemesi', 'salary', 'gelen havale', 'gelen eft', 'gelen fast', 'kira geliri', 'prim', 'ikramiye']],
+    ['Transfer', ['tesekkur', 'teşekkür', 'kart ödemesi', 'kart borcu ödeme', 'hesaplar arası', 'virman', 'kk tahsilat', 'kk ödeme', 'kredi kartı ödeme', 'altın mevduat', 'gümüş mevduat', 'menkul değerler', 'kripto varlık', 'fon satış', 'yatırım hesab', 'hesap devir', 'devir']],
+    ['Gelir', ['maaş', 'maas', 'ücret ödemesi', 'salary', 'gelen havale', 'gelen eft', 'gelen fast', 'kira geliri', 'prim', 'ikramiye', 'ek ödeme', 'teşvik', 'nöbet', 'fark ödeme', 'döner sermaye']],
     ['Market', ['migros', 'a101', 'bim ', 'bim/', 'şok ', 'sok market', 'carrefour', 'macro', 'file market', 'hakmar', 'kim market', 'onur market', 'market', 'bakkal', 'manav', 'kasap', 'getir büyük', 'tarım kredi']],
     ['Yeme-içme', ['yemeksepeti', 'getir yemek', 'trendyol yemek', 'restoran', 'restaurant', 'cafe', 'kafe', 'kahve', 'starbucks', 'burger', 'pizza', 'döner', 'lokanta', 'pastane', 'simit']],
     ['Ulaşım', ['opet', 'shell', 'petrol ofisi', ' po ', 'bp ', 'total', 'aytemiz', 'akaryakıt', 'istanbulkart', 'metro', 'otobüs', 'uber', 'bitaksi', 'taksi', 'otopark', 'hgs', 'ogs', 'pegasus', 'thy', 'türk hava', 'ajet', 'tcdd', 'marti']],
-    ['Faturalar', ['turkcell', 'vodafone', 'türk telekom', 'turk telekom', 'superonline', 'türknet', 'igdaş', 'igdas', 'başkentgaz', 'enerjisa', 'ck enerji', 'elektrik', 'doğalgaz', 'dogalgaz', 'iski', 'aski', 'su idaresi', 'fatura', 'aidat']],
-    ['Kira/Konut', ['kira', 'emlak', 'site yönetim']],
+    ['Faturalar', ['turkcell', 'vodafone', 'türk telekom', 'turk telekom', 'superonline', 'türknet', 'igdaş', 'igdas', 'başkentgaz', 'enerjisa', 'ck enerji', 'elektrik', 'doğalgaz', 'dogalgaz', 'iski', 'aski', 'su idaresi', 'fatura', 'aidat', 'abone no', 'aboneno', 'gaznet', 'mepaş']],
+    ['Kira/Konut', ['kira', 'emlak', 'site yönetim', 'yurt ücret']],
     ['Sağlık', ['eczane', 'hastane', 'klinik', 'diş', 'medikal', 'optik', 'sağlık']],
     ['Giyim', ['lc waikiki', 'lcw', 'defacto', 'koton', 'zara', 'h&m', 'mavi', 'boyner', 'flo', 'colin', 'giyim', 'ayakkabı']],
     ['Abonelik/Eğlence', ['netflix', 'spotify', 'youtube', 'disney', 'exxen', 'blutv', 'amazon prime', 'apple.com', 'google play', 'steam', 'sinema', 'playstation']],
     ['Alışveriş', ['trendyol', 'hepsiburada', 'amazon', 'n11', 'teknosa', 'mediamarkt', 'vatan', 'ikea', 'koçtaş', 'bauhaus', 'çiçeksepeti']],
     ['Eğitim', ['okul', 'kurs', 'üniversite', 'kitap', 'd&r', 'kırtasiye', 'udemy']],
-    ['Bağış/Zekat', ['bağış', 'bagis', 'zekat', 'sadaka', 'vakıf', 'dernek', 'kızılay']],
+    ['Bağış/Zekat', ['bağış', 'bagis', 'zekat', 'sadaka', 'vakıf', 'dernek', 'kızılay', 'ihh', 'gazze', 'darüşşafaka', 'yardım türü']],
     ['Nakit çekim', ['atm', 'nakit çekim', 'para çekme']],
     ['Kişilere transfer', []], // anahtar kelimesi yok: yalnızca elle/aktarımda seçilir (arkadaş, aile, bölüşülen hesap)
     ['Transfer', ['tesekkur', 'teşekkür', 'kart ödeme', 'kart odeme', 'borç ödeme', 'hesaplar arası', 'havale', 'eft', 'fast', 'virman', 'transfer']],
-    ['Banka masrafı', ['masraf', 'komisyon', 'kart aidatı', 'bsmv', 'kkdf']]
+    ['Banka masrafı', ['masraf', 'komisyon', 'kart aidatı', 'bsmv', 'kkdf', 'kmv']]
   ];
   var CATEGORIES = CATEGORY_RULES.map(function (r) { return r[0]; }).filter(function (c, i, a) { return a.indexOf(c) === i; }).concat(['Diğer']);
   /* Türkçe duyarlı, tam kelime eşleşmesi. "taksi" artık "TAKSİT" içinde eşleşmez; kelimeye gelen yaygın ekler ("kirası", "marketler") kabul edilir.
@@ -80,10 +80,11 @@
     return d.replace(/\btaksit(?:li|i|ler)?\b\s*\d{0,2}\s*\/?\s*\d{0,2}/g, ' ').replace(/\(\s*\d{1,2}\s*\/\s*\d{1,2}\s*\)/g, ' ').replace(/\b\d{1,2}\s*\/\s*\d{1,2}\b/g, ' ').replace(/\s+/g, ' ');
   }
   function suggestCategory(desc, amount) {
-    var d = ' ' + stripInstallment(catFold(desc)) + ' ';
+    var d = (' ' + stripInstallment(catFold(desc)) + ' ').replace(/([a-z])(fast|eft|havale)(?=\s|$|[^a-z])/g, '$1 $2'), refund = /\b(iade|refund|geri odeme|cashback|iptal)/.test(d);
     for (var i = 0; i < CATEGORY_RULES.length; i++) {
       var rule = CATEGORY_RULES[i];
       if (rule[0] === 'Gelir' && amount < 0) continue;
+      if (amount > 0 && rule[0] !== 'Gelir' && rule[0] !== 'Transfer' && !refund) continue; // v8.16.0: gelen para harcama kategorisi almaz (ör. "...HASTANESİ" maaşı Sağlık değildir); iade hariç
       for (var j = 0; j < rule[1].length; j++) if (kwRe(rule[1][j]).test(d)) return rule[0];
     }
     return amount > 0 ? 'Gelir' : 'Diğer';
@@ -105,7 +106,7 @@
     rows.forEach(function (r) { if (!Number.isInteger(r.amount) || r.amount === 0) return; if (r.amount > 0) { pos++; posSum += r.amount; } else { neg++; negSum -= r.amount; } });
     return pos > neg || (pos === neg && posSum > negSum);
   }
-  function isCardPayment(desc) { var d = catFold(desc); return /odeme\s*[-–—]?\s*tesekkur|tesekkur\s*ederiz|kart\s*(borcu\s*)?odeme|hesaptan\s*odeme|otomatik\s*odeme/.test(d); }
+  function isCardPayment(desc) { var d = catFold(desc); if (/\batm\b|para\s*cekme|sanal\s*pos/.test(d)) return false; return /odeme\s*[-–—]?\s*tesekkur|tesekkur\s*ederiz|kart\s*(borcu\s*)?odeme|hesaptan\s*odeme|otomatik\s*odeme|\bkk\s*(tahsilat|odeme)|kredi\s*karti\s*(borcu\s*)?(odeme|tahsilat)/.test(d); }
 
   /* ---------- Mükerrer tespiti (aynı tarih + aynı tutar + aynı açıklama) ---------- */
   function normDesc(s) { return fold(s).replace(/[^a-z0-9çğıöşü]+/g, ' ').trim(); }

@@ -127,11 +127,11 @@ module.exports.run = function () {
     s.windows.forEach(function (w) { ok(w.from < w.to && w.label && w.f && typeof w.f.XU100 === 'number' && typeof w.f.USDTRY === 'number', w.id); });
     var py = rd('tools/fetch_market_data.py'); ok(/def tufe_job/.test(py) && /def parse_tufe/.test(py) && /index\['tufe'\] = tufe_job\(\)/.test(py), 'günlük iş TÜFE\'yi tazelemeli');
   });
-  test('Sayfa ve kabuk: perf.js / perf-ui.js lab-ui.js\'ten önce; perf-worker kabukta; CSP worker izni; sürüm 8.15.1 her yerde; migrate.js aynı', function () {
+  test('Sayfa ve kabuk: perf.js / perf-ui.js lab-ui.js\'ten önce; perf-worker kabukta; CSP worker izni; sürüm 8.16.0 her yerde; migrate.js aynı', function () {
     var idx = rd('index.html'), sw = rd('sw.js');
-    var a = idx.indexOf('js/perf.js?v=8.15.1'), b = idx.indexOf('js/perf-ui.js?v=8.15.1'), c = idx.indexOf('js/lab-ui.js?v=8.15.1'); ok(a > 0 && b > a && c > b, 'sıra');
+    var a = idx.indexOf('js/perf.js?v=8.16.0'), b = idx.indexOf('js/perf-ui.js?v=8.16.0'), c = idx.indexOf('js/lab-ui.js?v=8.16.0'); ok(a > 0 && b > a && c > b, 'sıra');
     ['perf', 'perf-ui', 'perf-worker'].forEach(function (f) { ok(sw.indexOf("'" + f + "'") > 0, f + ' kabukta'); });
-    ok(/worker-src 'self'/.test(idx)); eq(IB.APP_VERSION, '8.15.1'); ok(/VERSION = '8\.15\.1'/.test(sw)); ok(idx.indexOf('?v=8.8.3') < 0 && idx.indexOf('css/style.css?v=8.15.1') > 0);
+    ok(/worker-src 'self'/.test(idx)); eq(IB.APP_VERSION, '8.16.0'); ok(/VERSION = '8\.16\.0'/.test(sw)); ok(idx.indexOf('?v=8.8.3') < 0 && idx.indexOf('css/style.css?v=8.16.0') > 0);
     ok(/importScripts\('perf\.js'/.test(rd('js/perf-worker.js'))); ok(/sifirdan-midas-v2-2026-11-25/.test(rd('js/migrate.js')));
     var ui = rd('js/perf-ui.js'); ok(/geleceğin garantisi değildir/.test(ui) && /söz değildir/.test(ui) && /Veri yetersiz/.test(ui), 'uyarılar ve veri yetersiz metni');
   });

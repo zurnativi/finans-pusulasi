@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   var M = window.Money, C = window.Calc, L = window.Ledger, P = window.ImportParse, S = window.Sample, Store = window.Store, AI = window.AI, PF = window.Portfolio, PUI = null, AUI = null, TUI = null, ASU = null, CD = window.ChartData, CH = window.Charts || null, SUI = null, HUI = null, RUI = null, SM = window.SyncMerge, CB = window.CryptoBox, ACC = null;
+  var STM = window.Statements || null, stmtTarget = null; // v8.16.0: ekstre detayı / okuyucu
   var PD = window.PersonalData || null, PDui = null, AP = window.AutoPrice || null, APui = null;
   var txEdit = null, trEdit = null, state = null, lastSaved = null, undoStack = null, aiCfg = Store.loadAi(), chatLog = [], review = null, tab = 'ozet';
   var $ = function (sel, el) { return (el || document).querySelector(sel); };
@@ -502,6 +503,7 @@
     if (!list.length) h += '<p class="muted">Bu filtreyle işlem yok.</p>';
     else {
       h += '<div class="tablewrap"><table><thead><tr><th>Tarih</th><th>Açıklama</th><th>Kategori</th><th class="r">Tutar</th><th class="detail-only">Kaynak</th><th></th></tr></thead><tbody>';
+      var stmtCache = {};
       list.slice(0, 500).forEach(function (t) {
         var acc = t.accountId ? accById(t.accountId) : null;
         if (txEdit === t.id) {
@@ -513,7 +515,7 @@
             '<td class="detail-only hint">' + esc(t.source || '') + '</td>' +
             '<td><button class="btn small primary" data-act="tx-save" data-id="' + esc(t.id) + '">Kaydet</button> <button class="btn small" data-act="tx-cancel">Vazgeç</button></td></tr>';
         } else {
-          h += '<tr><td class="num">' + dateLabel(t.date) + '</td><td>' + esc(t.description) + (t.recurringId ? ' <span class="pill info" title="Düzenli ödemeye bağlı (' + esc(t.period) + ')">🔁 düzenli</span>' : '') + (acc ? '<div class="hint">' + esc(acc.name) + '</div>' : '') + '</td><td><select aria-label="Kategori" data-list="transactions" data-id="' + t.id + '" data-field="category">' + catOptions(t.category) + '</select></td>' +
+          h += '<tr><td class="num">' + dateLabel(t.date) + '</td><td>' + esc(t.description) + (t.recurringId ? ' <span class="pill info" title="Düzenli ödemeye bağlı (' + esc(t.period) + ')">🔁 düzenli</span>' : '') + (acc ? '<div class="hint">' + esc(acc.name) + '</div>' : '') + cardPayHtml(t, stmtCache) + '</td><td><select aria-label="Kategori" data-list="transactions" data-id="' + t.id + '" data-field="category">' + catOptions(t.category) + '</select></td>' +
             '<td class="r num ' + (t.amount < 0 ? 'neg' : 'pos') + '">' + tl2(t.amount) + (t.editedAt ? '<div class="hint">düzeltildi</div>' : '') + '</td><td class="detail-only hint">' + esc(t.source || '') + '</td><td><button class="btn small" data-act="tx-edit" data-id="' + esc(t.id) + '">Düzenle</button> ' + delBtn('transactions', t.id, t.description) + '</td></tr>';
         }
       });
@@ -533,6 +535,12 @@
     var p = AI.PROVIDERS[aiCfg.provider];
     var h = '<h1>Veri ekle</h1><p>Dosyanı seç veya buraya sürükle. <b>Hiçbir şey sen onaylamadan kaydedilmez:</b> önce kontrol tablosu açılır, düzeltir, sonra onaylarsın.</p>';
     h += PUI.importModes();
+    if (stmtTarget) { var sc = accById(stmtTarget.cardId); // v8.16.0: ekstre okuyucu
+      h += '<section class="card" id="stmt-reader" style="margin:10px 0;border-left:4px solid var(--accent,#3b82f6)"><h2>📄 Ekstre okuyucu' + (sc ? ' — ' + esc(sc.name) : '') + (stmtTarget.ym ? ' · ' + ymLabel(stmtTarget.ym) + ' ekstresi' : '') + '</h2>' +
+        '<p class="hint">Kartın ekstresini PDF, Excel/CSV veya fotoğraf olarak aşağıdan yükle ya da ekstre metnini buraya yapıştır. Satırlar kontrol tablosunda kategorilere ayrılır; onaylayınca bu karta ve ekstre dönemine bağlı giderler olarak kaydedilir' + (stmtTarget.payId ? ', seçtiğin ekstre ödemesiyle eşleşir' : '') + '. Sonradan Kartlar → Ekstreler\'den düzenleyebilirsin.</p>' +
+        '<label for="stmt-text" class="sr">Ekstre metni</label><textarea id="stmt-text" rows="5" style="width:100%" placeholder="Ekstre metnini yapıştır (ör. 05.11.2026  MİGROS KONYA  1.234,56)…"></textarea>' +
+        '<div class="row" style="margin-top:8px"><button class="btn small primary" data-act="stmt-paste">Metni oku</button><button class="btn small" data-act="stmt-cancel">Ekstre okuyucudan çık</button></div></section>';
+    }
     h += '<div class="choices">' +
       '<a class="choice" href="' + (PUI.importKind() === 'trades' ? '#portfoy/islemler' : PUI.importKind() === 'prices' ? '#portfoy/fiyatlar' : '#islemler') + '" style="text-decoration:none;color:inherit"><b>✍️ Elle gir</b><span>' + (PUI.importKind() === 'tx' ? 'Tek tek işlem ekle' : PUI.importKind() === 'trades' ? 'Tek tek alım-satım ekle' : 'Tek tek fiyat gir') + '</span></a>' +
       '<button class="choice" data-pick=".xlsx,.xls,.csv,.ods,.txt"><b>📊 Excel / CSV</b><span>Banka hareket dökümü, kendi tablon</span></button>' +
@@ -597,6 +605,7 @@
   }
   /* Kredi kartı ekstresi otomatik tespiti: belge metni (veya tablo hücreleri) ekstre ipuçları taşıyorsa ve harcamalar artı yazılmışsa
    * işaretler bir kez otomatik çevrilir (harcama = eksi, "ÖDEME-TEŞEKKÜR" = Transfer). Kullanıcı kontrol tablosunda geri alabilir. */
+  function guessBank(txt) { var b = [['ziraat', 'Ziraat Bankası'], ['vakıf', 'VakıfBank'], ['halkbank', 'Halkbank'], ['garanti', 'Garanti BBVA'], ['akbank', 'Akbank'], ['yapı kredi', 'Yapı Kredi'], ['iş bankası', 'İş Bankası'], ['kuveyt', 'Kuveyt Türk'], ['qnb', 'QNB'], ['denizbank', 'DenizBank'], ['enpara', 'Enpara']], f = String(txt || '').toLocaleLowerCase('tr-TR'); for (var i = 0; i < b.length; i++) if (f.indexOf(b[i][0]) >= 0) return b[i][1]; return ''; }
   function reviewText(r) {
     if (r.pdfText || r.ocrText) return r.pdfText || r.ocrText;
     if (r.table) return r.table.rows.slice(0, 60).map(function (x) { return (x || []).join(' '); }).join('\n') + '\n' + (r.source || '');
@@ -624,6 +633,7 @@
       var x = { key: i, include: true, date: r.date, rawDate: r.rawDate, description: r.description || '', amount: r.amount, note: r.note || '',
         category: null, source: r.source, manual: !!r.manual, fromDocTotal: !!r.fromDocTotal, amountWarn: r.amountWarn };
       x.category = (r.category && r.amount < 0) ? r.category : categorize(x);
+      if (STM && Number.isInteger(x.amount) && x.amount < 0 && STM.isCardPaymentRow(x.description)) { x.cardPay = true; x.category = 'Transfer'; } // banka dökümünde kart ödemesi: transfer (gider değil)
       return x;
     });
     revalidate(true);
@@ -1046,11 +1056,14 @@
     var d = sel.filter(function (x) { return x.duplicate; }).length;
     if (d && !confirm(d + ' satır daha önce kaydedilmiş bir işlemle aynı görünüyor. Yine de kaydedilsin mi?')) return;
     var src = review.source, cardId = review.cardId || null, mkInst = !!(cardId && review.mkInst), updStmt = !!(cardId && review.updStmt && review.docTotal != null);
-    var nRep = 0, nInst = 0, stmtYm = sel.map(function (x) { return x.date.slice(0, 7); }).sort().pop(); // ekstrenin ayı = en yeni işlem ayı
+    var nRep = 0, nInst = 0, stmtYm = (cardId && L.isYm(review.stmtYm)) ? review.stmtYm : sel.map(function (x) { return x.date.slice(0, 7); }).sort().pop(); // ekstrenin ayı: okuyucuda seçilen, yoksa en yeni işlem ayı
+    var accId = !cardId && review.accId ? review.accId : null, payCard = !cardId && review.payCardId ? accById(review.payCardId) : null, nPay = 0, payId = cardId ? review.payId || null : null;
     var ok = mutate(function (s) {
       sel.forEach(function (x) {
         var tx = { id: S.uid(), date: x.date, description: x.description.trim(), amount: x.amount, category: x.category, source: src };
-        if (cardId) tx.accountId = cardId;
+        if (cardId) { tx.accountId = cardId; tx.stmt = stmtYm; } // v8.16.0: ekstre satırı → kartın o dönemine bağlı gerçek gider
+        else if (accId) tx.accountId = accId;
+        if (!cardId && x.cardPay && x.category === 'Transfer' && STM) { var pc = payCard; tx.cardPay = { cardId: pc ? pc.id : null, stmt: pc ? STM.stmtForPayment(x.date, (pc.card || {}).statementDay || 1) : null }; nPay++; }
         if (x.replaces && s.transactions.some(function (t) { return t.id === x.replaces.id; })) { // beklenen düzenli kaydın yerine geç
           s.transactions = s.transactions.filter(function (t) { return t.id !== x.replaces.id; });
           tx.recurringId = x.replaces.recurringId; tx.period = x.replaces.period; nRep++;
@@ -1066,18 +1079,52 @@
         var c = s.accounts.find(function (a) { return a.id === cardId; });
         c.card.statementDebt = review.docTotal; c.card.statementYm = stmtYm; c.card.paid = 0;
       }
-    }, sel.length + ' işlem kaydedildi.' + (nRep ? ' ' + nRep + ' beklenen kayıt gerçeğiyle değiştirildi.' : '') + (nInst ? ' ' + nInst + ' taksit planı eklendi.' : '') + (updStmt ? ' Kart ekstre borcu güncellendi.' : ''));
-    if (ok) { review = null; location.hash = '#islemler'; }
+      if (cardId) { // v8.16.0: ekstre özeti (dönem borcu, kesim/son ödeme) ve bağlı ödeme
+        var cc = s.accounts.find(function (a) { return a.id === cardId; });
+        if (cc && cc.card) { cc.card.statements = cc.card.statements || {}; var prev = cc.card.statements[stmtYm] || {}; cc.card.statements[stmtYm] = { total: review.docTotal != null ? review.docTotal : (Number.isInteger(prev.total) ? prev.total : null), cutoff: review.stmtCutoff || prev.cutoff || null, due: review.stmtDue || prev.due || null, source: src, at: new Date().toISOString() }; }
+        if (payId) { var pt = s.transactions.find(function (t) { return t.id === payId; }); if (pt) pt.cardPay = { cardId: cardId, stmt: stmtYm }; }
+      }
+    }, sel.length + ' işlem kaydedildi.' + (nRep ? ' ' + nRep + ' beklenen kayıt gerçeğiyle değiştirildi.' : '') + (nInst ? ' ' + nInst + ' taksit planı eklendi.' : '') + (updStmt ? ' Kart ekstre borcu güncellendi.' : '') + (nPay ? ' ' + nPay + ' kart ödemesi transfer olarak işlendi' + (payCard ? ' (' + payCard.name + ')' : '') + '.' : '') + (cardId ? ' Ekstre: ' + ymLabel(stmtYm) + '.' : ''));
+    if (ok) { var back = cardId ? '#odemeler/kartlar' : '#islemler'; review = null; stmtTarget = null; location.hash = back; }
   }
 
   function reviewCardBox() {
-    var cs = cards(); if (!cs.length) return '';
-    var r = review; if (r.cardId === undefined) { r.cardId = r.cc && cs.length === 1 ? cs[0].id : ''; r.mkInst = true; r.updStmt = r.cc; }
-    var nInst = r.rows.filter(function (x) { return x.inst; }).length;
-    return '<section class="card" style="margin-top:10px"><h2>Kredi kartı bağlantısı ' + tip('Ekstre bir kredi kartına aitse kartı seç: işlemler o karta bağlanır, taksitli satırlar taksit listesine eklenir, ekstre borcu güncellenir.') + '</h2><div class="row">' +
+    var cs = cards(), r = review, banks = (state.accounts || []).filter(function (a) { return a.type !== 'card'; });
+    if (r.cardId === undefined) {
+      if (stmtTarget && accById(stmtTarget.cardId)) { r.cardId = stmtTarget.cardId; r.stmtYm = stmtTarget.ym || ''; r.payId = stmtTarget.payId || null; r.mkInst = true; r.updStmt = r.docTotal != null; }
+      else { r.cardId = r.cc && cs.length === 1 ? cs[0].id : ''; r.mkInst = true; r.updStmt = r.cc; }
+      var hd = STM ? STM.parseHeader(reviewText(r), P.parseDate) : {}; r.stmtCutoff = hd.cutoff || null; r.stmtDue = hd.due || null;
+      if (!r.stmtYm && r.stmtCutoff) r.stmtYm = r.stmtCutoff.slice(0, 7);
+    }
+    var pays = r.rows.filter(function (x) { return x.cardPay; });
+    if (r.payCardId === undefined) { var mc = STM && pays.length ? STM.matchCard(pays[0].description, cs) : null; r.payCardId = mc ? mc.id : ''; }
+    if (r.accId === undefined) r.accId = banks.length === 1 && !r.cc ? banks[0].id : '';
+    var nInst = r.rows.filter(function (x) { return x.inst; }).length, h = '';
+    if (!r.cardId && !r.cc) { // banka/hesap dökümü: hesap seçimi + kart ödemesi bağlantısı
+      h += '<section class="card" style="margin-top:10px" id="rv-accbox"><h2>Hesap bağlantısı ' + tip('Döküm hangi banka hesabına aitse onu seç: işlemler o hesaba bağlanır. Kredi kartı ekstre ödemeleri gider değil, bankadan karta transfer olarak işlenir; harcama detayı kartın ekstresinden gelir.') + '</h2>' +
+        '<div class="row"><label for="rv-acc">Bu döküm hangi hesaba ait?</label><select id="rv-acc" style="max-width:280px">' + accOptions(r.accId, function (a) { return a.type !== 'card'; }, '— hesap seçilmedi —') + '</select>' +
+        '<button class="btn small" data-act="rv-newacc">+ Yeni banka hesabı</button></div>';
+      if (pays.length) {
+        var l4 = STM.last4(pays[0].description), sum = pays.reduce(function (a, x) { return M.add(a, -x.amount); }, 0);
+        h += '<div class="notice" id="rv-paybox" style="margin-top:10px">💳 <b>' + pays.length + ' kredi kartı ekstre ödemesi</b> bulundu (toplam ' + tl2(sum) + (l4 ? ', kart ••' + esc(l4) : '') + '). Bunlar <b>gider sayılmaz</b>; bankadan karta transfer olarak işlenir ve ilgili ekstreye bağlanır. Ekstre detayı gelene kadar “Ekstre detayı bekleniyor” görünür.' +
+          '<div class="row" style="margin-top:8px"><label for="rv-paycard">Ödenen kart</label><select id="rv-paycard" style="max-width:280px">' + accOptions(r.payCardId, function (a) { return a.type === 'card'; }, '— kart seçilmedi —') + '</select>' +
+          (r.payCardId ? '' : '<button class="btn small" data-act="rv-newcard">+ Yeni kredi kartı' + (l4 ? ' (••' + esc(l4) + ')' : '') + '</button>') + '</div></div>';
+      }
+      h += '</section>';
+    }
+    if (!cs.length) return h;
+    var tgt = r.cardId && stmtTarget && stmtTarget.cardId === r.cardId;
+    h += '<section class="card" style="margin-top:10px"><h2>Kredi kartı bağlantısı ' + tip('Ekstre bir kredi kartına aitse kartı seç: işlemler o karta bağlanır, taksitli satırlar taksit listesine eklenir, ekstre borcu güncellenir.') + '</h2><div class="row">' +
       '<label for="rv-card">Bu belge hangi karta ait?</label><select id="rv-card" style="max-width:280px">' + accOptions(r.cardId, function (a) { return a.type === 'card'; }, '— karta ait değil —') + '</select></div>' +
       (r.cardId ? '<label class="row" style="margin-top:8px"><input type="checkbox" id="rv-mkinst"' + (r.mkInst ? ' checked' : '') + '> Taksitli satırları (' + nInst + ' adet bulundu) taksit listesine ekle <span class="hint">(toplam = taksit tutarı × taksit sayısı, tahmini; ekstre ayı = en yeni işlem ayı)</span></label>' +
         '<label class="row" style="margin-top:6px"><input type="checkbox" id="rv-stmt"' + (r.updStmt ? ' checked' : '') + (r.docTotal == null ? ' disabled' : '') + '> Kartın son ekstre borcunu belgedeki toplamla (' + (r.docTotal != null ? tl2(r.docTotal) : 'toplam girilmedi') + ') güncelle</label>' : '') + '</section>';
+    if (r.cardId) h += '<section class="card" style="margin-top:10px" id="rv-stmtbox"><h2>📄 Ekstre dönemi ' + tip('Satırlar kartın bu ekstresine bağlanır; ekstre görünümünde kategori toplamları, taksitler, ekstre borcu kontrolü ve ödenen/kalan gösterilir. Satırları sonra da düzenleyebilirsin.') + '</h2>' +
+      (tgt ? '<p class="hint">Ekstre okuyucu: ' + esc((accById(r.cardId) || {}).name || '') + (r.payId ? ' — seçili ekstre ödemesine bağlanacak' : '') + '.</p>' : '') +
+      '<div class="row"><label for="rv-ym">Ekstre ayı</label><input type="month" id="rv-ym" value="' + esc(r.stmtYm || '') + '" style="max-width:180px">' +
+      (r.stmtCutoff ? '<span class="hint">Hesap kesim: ' + esc(r.stmtCutoff) + '</span>' : '') + (r.stmtDue ? '<span class="hint">Son ödeme: ' + esc(r.stmtDue) + '</span>' : '') +
+      (r.docTotal != null ? '<span class="hint">Belgedeki ekstre borcu: ' + tl2(r.docTotal) + '</span>' : '') + '</div>' +
+      (r.stmtYm ? '' : '<p class="hint">Ay boş kalırsa en yeni işlemin ayı kullanılır.</p>') + '</section>';
+    return h;
   }
 
   /* ---------- YAPAY ZEKÂ ASİSTANI ---------- */
@@ -1573,6 +1620,41 @@
     h += '<section class="card" style="margin-top:14px"><h2>Özet</h2><p>Her ay tekrarlayan giderlerin: <b class="num">' + tl2(mo) + '</b> · Yıllık toplam düzenli gider: <b class="num">' + tl2(yr) + '</b></p><p class="hint">Yıllık toplam = her kalemin tutarı × (12 ÷ kaç ayda bir). Bütçe planındaki giderlerinle karşılaştırarak eksik kalem var mı kontrol et.</p></section>';
     return h;
   }
+  /* v8.16.0: İşlemler listesinde kart ekstre ödemesi — bağlı kart, dönem durumu ve ekstre okuyucu */
+  function cardPayHtml(t, cache) {
+    if (!t.cardPay || !STM) return '';
+    var c = t.cardPay.cardId ? accById(t.cardPay.cardId) : null, h = '<div class="cardpay-box" style="margin-top:4px">';
+    if (!c) return h + '<span class="pill warn">💳 Kart ödemesi · kart seçilmedi</span> <select aria-label="Ödenen kart" data-paycard="' + esc(t.id) + '" style="max-width:200px">' + accOptions('', function (a) { return a.type === 'card'; }, '— kartı seç —') + '</select></div>';
+    var ym = STM.payStmt(t, c), ps = cache[c.id] || (cache[c.id] = STM.periods(state, c)), p = ps.filter(function (x) { return x.ym === ym; })[0], st = p ? p.status : 'waiting';
+    return h + '<span class="pill ' + (STPILL[st] || '') + '" title="' + esc(c.name) + '">💳 ' + esc(ymLabel(ym)) + ' ekstresi · ' + esc(STM.STATUS[st]) + '</span> <button class="btn small" data-act="stmt-read" data-card="' + esc(c.id) + '" data-ym="' + esc(ym) + '" data-pay="' + esc(t.id) + '">Ekstreyi oku</button>' + (st !== 'waiting' ? ' <a class="btn small" href="#odemeler/kartlar">Ekstreyi gör</a>' : '') + '</div>';
+  }
+  /* v8.16.0: kartın ekstreleri — dönem dönem harcamalar (kategori toplamları), taksitler, ekstre borcu kontrolü, ödenen/kalan */
+  var STPILL = { waiting: 'warn', empty: 'info', paid: 'ok', partial: 'warn', open: 'err' };
+  function cardStatementsHtml(a) {
+    if (!STM) return '';
+    var ps = STM.periods(state, a), h = '<div class="card-stmts" id="stmts-' + esc(a.id) + '" style="margin-top:12px"><div class="row" style="justify-content:space-between"><h3 style="margin:0">📄 Ekstreler ' + tip('Her ekstre dönemi: o döneme ait kart harcamaları kategori kategori, taksitler, belgedeki ekstre borcuyla kontrol ve bankadan yapılan ödemeler. Kart ödemesi transfer sayılır, harcamalar bir kez (kart satırlarında) sayılır.') + '</h3>' +
+      '<button class="btn small primary" data-act="stmt-read" data-card="' + esc(a.id) + '">Ekstreyi oku</button></div>';
+    if (!ps.length) return h + '<p class="hint">Henüz ekstre kaydı yok. “Ekstreyi oku” ile PDF/Excel/fotoğraf yükle ya da metni yapıştır.</p></div>';
+    ps.slice(0, 18).forEach(function (p, i) {
+      var pay = p.payments[0];
+      h += '<details class="stmt" data-ym="' + esc(p.ym) + '"' + (i === 0 ? ' open' : '') + ' style="margin-top:8px;border-top:1px solid var(--line,#e5e7eb);padding-top:6px"><summary><b>' + esc(ymLabel(p.ym)) + '</b> ekstresi <span class="pill ' + (STPILL[p.status] || '') + '">' + esc(STM.STATUS[p.status]) + '</span>' +
+        ' <span class="hint">harcama ' + tl2(p.net) + (p.total != null ? ' · ekstre borcu ' + tl2(p.total) : '') + ' · ödenen ' + tl2(p.paid) + (p.remaining != null ? ' · kalan ' + tl2(p.remaining) : '') + '</span></summary>';
+      h += '<p class="hint">Hesap kesim ' + esc(p.cutoff) + (p.info && p.info.due ? ' · son ödeme ' + esc(p.info.due) : '') + (p.payments.length ? ' · ödemeler: ' + p.payments.map(function (t) { return esc(t.date) + ' ' + tl2(Math.abs(t.amount)); }).join(', ') : '') + '</p>';
+      if (p.status === 'waiting') h += '<p class="notice warn" style="margin:6px 0">Bu ekstre ödendi ama harcama detayı yok — <b>ekstre detayı bekleniyor</b>. Ekstreyi yükleyince harcamalar kategorilere ayrılır.</p>';
+      if (p.cats.length) h += '<div class="tablewrap"><table class="stmt-cats"><thead><tr><th>Kategori</th><th class="r">Tutar</th></tr></thead><tbody>' + p.cats.map(function (c) { return '<tr><td>' + esc(c.cat) + '</td><td class="r num">' + tl2(c.amount) + '</td></tr>'; }).join('') +
+        (p.refunds ? '<tr><td class="hint">İade / alacak</td><td class="r num pos">−' + tl2(p.refunds) + '</td></tr>' : '') + '<tr><th>Toplam harcama</th><th class="r num">' + tl2(p.net) + '</th></tr></tbody></table></div>';
+      if (p.diff != null) h += '<p class="hint">' + (p.diff === 0 ? '✓ Satırların toplamı ekstre borcuyla tutuyor.' : '⚠ Satır toplamı ekstre borcundan ' + tl2(Math.abs(p.diff)) + ' ' + (p.diff > 0 ? 'fazla' : 'eksik') + ' (önceki dönem devri, faiz/ücret veya okunamayan satır olabilir).') + '</p>';
+      if (p.inst.length) h += '<p class="hint">Taksitler: ' + p.inst.map(function (x) { return esc(x.tx.description) + ' (' + x.no + '/' + x.count + ')'; }).join('; ') + '</p>';
+      if (p.lines.length) {
+        h += '<details><summary class="hint">' + p.lines.length + ' satır (kategori düzenlenebilir)</summary><div class="tablewrap"><table class="stack"><tbody>';
+        p.lines.forEach(function (t) { h += '<tr><td class="nowrap">' + esc(t.date) + '</td><td>' + esc(t.description) + '</td><td>' + sel('transactions', t.id, 'category', catOpts(t.category), t.category, 'Kategori') + '</td><td class="r num ' + (t.amount < 0 ? 'neg' : 'pos') + '">' + tl2(t.amount) + '</td></tr>'; });
+        h += '</tbody></table></div></details>';
+      }
+      h += '<div class="row" style="margin-top:6px"><button class="btn small" data-act="stmt-read" data-card="' + esc(a.id) + '" data-ym="' + esc(p.ym) + '"' + (pay ? ' data-pay="' + esc(pay.id) + '"' : '') + '>' + (p.lines.length ? 'Ekstreyi yeniden oku / satır ekle' : 'Ekstreyi oku') + '</button></div></details>';
+    });
+    if (ps.length > 18) h += '<p class="hint">Daha eski ' + (ps.length - 18) + ' dönem gizlendi.</p>';
+    return h + '</div>';
+  }
   function renderCards() {
     var t = today(), ym = nowYm(), cs = cards(), h = '';
     if (!cs.length) return '<div class="card"><p>Henüz kredi kartı eklemedin. Kart ekleyince kesim ve son ödeme tarihlerini, taksitleri ve limitini takip edebilirsin.</p><button class="btn primary" data-act="add" data-list="accounts" data-type="card">+ Kredi kartı ekle</button></div>';
@@ -1593,7 +1675,7 @@
         '<div class="field"><label>Bu ekstreye ödenen (TL)</label>' + moneyInput('accounts', a.id, 'card.paid', c.paid, 'Ödenen') + '</div>' +
         '<div class="field"><label>Güncel borç (TL) ' + tip('Bankanın gösterdiği güncel borç; henüz ekstreye gelmemiş gelecek taksitler HARİÇ.') + '</label>' + moneyInput('accounts', a.id, 'debt', Math.max(0, -a.balance), 'Güncel borç') + '</div>' +
         '<div class="field"><label>Kaç gün önce hatırlat</label>' + numIn('accounts', a.id, 'card.remindDays', c.remindDays == null ? 3 : c.remindDays, 'Hatırlatma', 0, 31) + '</div></div>' +
-        '<p class="hint">Yeni ekstre geldiğinde ayı ve borcu güncelle (ödenen otomatik sıfırlanır). Ekstre PDF\'ini <a href="#veri">Veri ekle</a>\'den aktarırken bu kartı seçersen harcamalar, taksitler ve ekstre borcu otomatik işlenir.</p></details></section>';
+        '<p class="hint">Yeni ekstre geldiğinde ayı ve borcu güncelle (ödenen otomatik sıfırlanır). Ekstre PDF\'ini <a href="#veri">Veri ekle</a>\'den aktarırken bu kartı seçersen harcamalar, taksitler ve ekstre borcu otomatik işlenir.</p></details>' + cardStatementsHtml(a) + '</section>';
     });
     var burden = L.installmentBurden(state, ym, 12);
     h += '<section class="card"><h2>Taksitli alışverişler ' + tip('Toplam tutar taksit sayısına kuruşu kuruşuna bölünür; artan kuruşlar ilk taksitlere eklenir.') + '</h2><div class="tablewrap"><table class="stack"><thead><tr><th>Ne aldın?</th><th>Kart</th><th class="r">Toplam (TL)</th><th>Taksit</th><th>İlk taksit ayı</th><th class="r">Bu ay</th><th class="r">Kalan</th><th>Bitiş</th><th class="detail-only">Kategori</th><th></th></tr></thead><tbody>';
@@ -2027,6 +2109,32 @@
       'export-csv': exportCsv,
       'scen-reset': function () { mutate(function (s) { s.settings.scenarios = JSON.parse(JSON.stringify(C.DEFAULT_SCENARIOS)); }, 'Senaryolar varsayılana döndü.'); },
       'rv-cancel': function () { if (confirm('Kontrol tablosu kapatılsın mı? Hiçbir şey kaydedilmeyecek.')) { review = null; render(); } },
+      'stmt-read': function () { // v8.16.0: ekstre okuyucu — kartın/ödemenin ekstresini yükle
+        var cid = t.dataset.card || '', pid = t.dataset.pay || null, ym = t.dataset.ym || '';
+        if (pid && !cid) { var pt = state.transactions.find(function (x) { return x.id === pid; }); cid = pt && pt.cardPay ? pt.cardPay.cardId || '' : ''; if (!ym && pt && pt.cardPay) ym = pt.cardPay.stmt || ''; }
+        if (!cid) { var cs = cards(); if (cs.length === 1) cid = cs[0].id; else return toast(cs.length ? 'Önce ödemenin hangi karta ait olduğunu seç (işlem satırındaki kart seçimi).' : 'Önce Hesaplar bölümünden bir kredi kartı ekle.'); }
+        if (pid) { var pt2 = state.transactions.find(function (x) { return x.id === pid; }); if (pt2 && pt2.cardPay && !pt2.cardPay.cardId) mutate(function (s) { var q = s.transactions.find(function (x) { return x.id === pid; }); q.cardPay = { cardId: cid, stmt: q.cardPay.stmt || null }; }); }
+        stmtTarget = { cardId: cid, ym: ym, payId: pid }; review = null; importOpts.cc = true; location.hash = '#veri'; render();
+      },
+      'stmt-cancel': function () { stmtTarget = null; render(); },
+      'stmt-paste': function () {
+        var ta = $('#stmt-text'), txt = ta ? ta.value : ''; if (!txt.trim()) return toast('Önce ekstre metnini yapıştır.');
+        var res = P.parseTextLines(txt, -1); if (!res.rows.length) return toast('Metinde tarih + tutar içeren işlem satırı bulunamadı.');
+        review = { source: 'Yapıştırılan ekstre metni', kind: 'pdf', cc: true, docTotal: res.totals.length ? res.totals[res.totals.length - 1].amount : null, totalsFound: res.totals, pdfText: txt };
+        startReviewRows(res.rows); render();
+      },
+      'rv-newacc': function () {
+        var txt = reviewText(review), bank = guessBank(txt), m = /TR\d{2}\s?(?:\d{4}\s?){5}\d{2}/.exec(txt.replace(/\s+/g, ' ')), iban = m ? m[0].replace(/\s/g, '') : '';
+        var name = prompt('Yeni banka hesabının adı:', (bank || 'Banka') + ' hesabı' + (iban ? ' ••' + iban.slice(-4) : '')); if (name == null || !name.trim()) return;
+        var id = S.uid(), T = L.ACCOUNT_TYPES.bank;
+        if (mutate(function (s) { s.accounts.push({ id: id, name: name.trim(), type: 'bank', currency: 'TRY', balance: 0, emergency: T.emergency, inNetWorth: true, risk: T.risk }); }, 'Hesap eklendi — bakiyesini Hesaplar\'dan güncelleyebilirsin.') !== false) { review.accId = id; render(); }
+      },
+      'rv-newcard': function () {
+        var pays = review.rows.filter(function (x) { return x.cardPay; }), l4 = pays.length ? STM.last4(pays[0].description) : null, bank = guessBank(reviewText(review));
+        var name = prompt('Yeni kredi kartının adı:', (bank ? bank + ' ' : '') + 'Kredi Kartı' + (l4 ? ' ••' + l4 : '')); if (name == null || !name.trim()) return;
+        var id = S.uid(), T = L.ACCOUNT_TYPES.card, pay = pays.map(function (x) { return x.date; }).filter(Boolean).sort().pop(), due = pay ? +pay.slice(8) : 15;
+        if (mutate(function (s) { var a = { id: id, name: name.trim(), type: 'card', currency: 'TRY', balance: 0, emergency: T.emergency, inNetWorth: true, risk: T.risk, card: { statementDay: 1, dueDay: due, limit: 0, statementDebt: 0, statementYm: null, paid: 0, remindDays: 3 } }; if (l4) a.card.last4 = l4; s.accounts.push(a); }, 'Kart eklendi — hesap kesim gününü kart ayarlarından düzelt (ekstre okuyucu belgeden de alır).') !== false) { review.payCardId = id; render(); }
+      },
       'rv-save': saveReview,
       'rv-all': function () { review.rows.forEach(function (x) { x.include = true; }); render(); },
       'rv-none': function () { review.rows.forEach(function (x) { x.include = false; }); render(); },
@@ -2105,6 +2213,10 @@
     }
     if (el.id === 'rv-cc' && review) { setCardMode(el.checked); review.autoCc = false; render(); return; }
     if (el.id === 'rv-mkinst' && review) { review.mkInst = el.checked; return; }
+    if (el.id === 'rv-acc' && review) { review.accId = el.value; return; }
+    if (el.id === 'rv-paycard' && review) { review.payCardId = el.value; render(); return; }
+    if (el.id === 'rv-ym' && review) { review.stmtYm = L.isYm(el.value) ? el.value : ''; return; }
+    if (el.dataset.paycard) { var pid = el.dataset.paycard, cv = el.value; return mutate(function (s) { var q = s.transactions.find(function (x) { return x.id === pid; }); var ca = s.accounts.find(function (a) { return a.id === cv; }); q.cardPay = { cardId: cv || null, stmt: ca && STM ? STM.stmtForPayment(q.date, (ca.card || {}).statementDay || 1) : null }; }, 'Ödeme karta bağlandı'); }
     if (el.id === 'rv-stmt' && review) { review.updStmt = el.checked; return; }
     if (el.id === 'tr-from' || el.id === 'tr-to' || el.id === 'tr-amt') return trHint();
     if (el.dataset.set) {

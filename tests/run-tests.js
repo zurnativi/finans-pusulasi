@@ -893,6 +893,12 @@
                                                                   r8151.forEach(function (r) { console.log((r.ok ? '✓ ' : '✗ ') + r.name + (r.ok ? '' : '  → ' + r.err)); });
                                                                   console.log('\n' + p8151 + '/' + r8151.length + ' v8.15.1 testi geçti · toplam ' + (pAll + p8140 + p8141 + p8150 + p8151) + '/' + (rAll + r8140.length + r8141.length + r8150.length + r8151.length));
                                                                   if (p8151 !== r8151.length) process.exit(1);
+                                                                  return require('./run-tests-v8160.js').run().then(function (r8160) {
+                                                                    var p8160 = r8160.filter(function (r) { return r.ok; }).length;
+                                                                    r8160.forEach(function (r) { console.log((r.ok ? '✓ ' : '✗ ') + r.name + (r.ok ? '' : '  → ' + r.err)); });
+                                                                    console.log('\n' + p8160 + '/' + r8160.length + ' v8.16.0 testi geçti · toplam ' + (pAll + p8140 + p8141 + p8150 + p8151 + p8160) + '/' + (rAll + r8140.length + r8141.length + r8150.length + r8151.length + r8160.length));
+                                                                    if (p8160 !== r8160.length) process.exit(1);
+                                                                  });
                                                                 });
                                                               });
                                                             });

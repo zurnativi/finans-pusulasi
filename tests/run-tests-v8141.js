@@ -18,9 +18,9 @@ module.exports.run = function () {
     ok(/TANITIM MODU/.test(app) && /!ACC\.signedIn\(\)/.test(app), 'tanıtım şeridi oturumsuzda duruyor');
     ok(/CH\.flush\(\)/.test(app), 'grafikler yerleştirildikten sonra flush ile doğru boyutta çizilir');
   });
-  test('Sürüm 8.15.1 her yerde; migrate.js / arka plan izleme dokunulmadı', function () {
+  test('Sürüm 8.16.0 her yerde; migrate.js / arka plan izleme dokunulmadı', function () {
     var idx = rd('index.html'), sw = rd('sw.js');
-    eq(IB.APP_VERSION, '8.15.1'); ok(/VERSION = '8\.15\.1'/.test(sw)); ok((idx.match(/\?v=8\.15\.1/g) || []).length >= 62 && idx.indexOf('?v=8.14.0') < 0);
+    eq(IB.APP_VERSION, '8.16.0'); ok(/VERSION = '8\.16\.0'/.test(sw)); ok((idx.match(/\?v=8\.16\.0/g) || []).length >= 62 && idx.indexOf('?v=8.14.0') < 0);
     var cp = require('child_process'), d = cp.execSync('git diff 9e176d03 -- js/migrate.js js/bgwatch.js js/bgwatch-ui.js .github/workflows/market-portfolio.yml', { cwd: ROOT }).toString(); eq(d, '');
   });
   return Promise.all(tests.map(function (t) { return Promise.resolve().then(t.fn).then(function () { return { name: t.name, ok: true }; }, function (e) { return { name: t.name, ok: false, err: e.message }; }); }));
