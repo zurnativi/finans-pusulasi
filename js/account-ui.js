@@ -34,6 +34,69 @@
     function device() { var ua = (navigator.userAgent || ''); return (/iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'Tarayıcı').slice(0, 60); }
     function saveMeta() { lsSet(META_KEY, meta); }
 
+    /* ---------- v8.14.0: oturumsuz mod yalnızca tanıtım/örnek veri gösterir ----------
+     * Kişisel veri yalnızca giriş yapılınca (bulutan) görünür. Bu cihazda oturumsuz bulunan gerçek veri silinmez: şifreli "gizli yedek"e alınır
+     * (Store gizli kaydı), ekranda örnek veri gösterilir; giriş yapınca hesaba aktarılır / bulutla karşılaştırılır (mevcut çakışma akışı). */
+    var VAULT = 'fp-gizli-yedek', VMAX = 6, SNAP_MAX = 8;
+    var PERSONAL_LS = ['finans-pusulasi:degisiklik-gecmisi', 'finans-pusulasi:analiz-ozet', 'finans-pusulasi:analiz-ice-aktarim', 'finans-pusulasi:bildirim', 'finans-pusulasi:uyari-bildirim', 'finans-pusulasi:lab-filtre', 'finans-pusulasi:backup-meta', 'finans-pusulasi:backup-snooze', 'finans-pusulasi:prices', 'finans-pusulasi:fiyat-durum', 'finans-pusulasi:fiyat-deneme', 'finans-pusulasi:hub:v1', PROF_KEY, CONF_KEY, TODO_KEY, PEND_KEY, META_KEY];
+    var PERSONAL_SECRETS = ['sifirlama-oncesi-kopya', 'bgwatch-res', 'sync-conflicts', 'sync-status', 'sync'];
+    function St() { return window.Store; }
+    function vaultGet() { return St().getSecret(VAULT).then(function (v) { return v && Array.isArray(v.items) ? v.items : []; }).catch(function () { return []; }); }
+    function vaultSet(items) { return St().setSecret(VAULT, items.length ? { items: items.slice(0, VMAX) } : null); }
+    function collectSnaps() {
+      return St().listSnapshots().then(function (l) { return Promise.all(l.slice(0, SNAP_MAX).map(function (r) { return St().getSnapshot(r.id).then(function (st) { return { at: r.at, reason: r.reason, state: st }; }, function () { return null; }); })); })
+        .then(function (a) { return a.filter(Boolean); }).catch(function () { return []; });
+    }
+    function wipeTraces() { // cihazda kalan kişisel izler: otomatik kopyalar, yerel kayıtlar, sıfırlama güvenlik kopyası, eşitleme önbellekleri
+      var jobs = [];
+      jobs.push(St().listSnapshots().then(function (l) { return Promise.all(l.map(function (r) { return St().deleteSnapshot(r.id); })); }).catch(function () { }));
+      PERSONAL_SECRETS.forEach(function (n) { jobs.push(St().setSecret(n, null).catch(function () { })); });
+      try { PERSONAL_LS.forEach(function (k) { localStorage.removeItem(k); }); Object.keys(localStorage).forEach(function (k) { if (/^finans-pusulasi:(v\d+-oncesi-yedek|okunamayan-kayit-\d+)$/.test(k)) localStorage.removeItem(k); }); } catch (e) { /* */ }
+      meta = {}; prof = null;
+      return Promise.all(jobs);
+    }
+    /* Kişisel veriyi ekrandan ve cihazdan kaldırır, örnek veriyi koyar. keep: veri henüz buluta eşitlenmediyse gizli yedeğe alınır. */
+    function hideLocal(o) {
+      var st = X.state(), sn = o.keep ? collectSnaps() : Promise.resolve([]);
+      return sn.then(function (snaps) {
+        if (!o.keep) return null;
+        return vaultGet().then(function (items) {
+          if (o.userId) items = items.filter(function (i) { return i.userId !== o.userId; });
+          items.unshift({ id: S.uid(), userId: o.userId || null, at: new Date().toISOString(), reason: o.reason || '', state: JSON.parse(JSON.stringify(st)), snaps: snaps, counts: A.counts(st) });
+          return vaultSet(items);
+        });
+      }).then(function () { return X.demoSwap(S.exampleState()); }).then(wipeTraces);
+    }
+    function needsSync() { var st = X.state(); if (!st || st.isExample || A.realCount(st) === 0) return false; return !meta.decided || !!meta.paused || A.payloadHash(st) !== meta.pushedHash; }
+    /* Açılışta (ilk çizimden önce): oturum yoksa gerçek veri gösterilmez. */
+    function guard() {
+      if (hasStoredSession() || /access_token=|error=/.test(INITIAL_HASH)) return Promise.resolve(false);
+      var st = X.state(); if (!st || st.isExample) return Promise.resolve(false);
+      var real = A.realCount(st) > 0, synced = !!(meta.userId && meta.version && meta.pushedHash && A.payloadHash(st) === meta.pushedHash);
+      return hideLocal({ userId: meta.userId || null, keep: real && !synced, reason: 'oturumsuz açılış' }).then(function () {
+        if (real) setTimeout(function () { X.toast('Tanıtım modu: giriş yapmadığın için örnek veri gösteriliyor. Bu cihazdaki verilerin ' + (synced ? 'hesabında güvende.' : 'gizli yedekte saklı; giriş yapınca hesabına aktarılır.')); }, 1200);
+        return true;
+      }).catch(function (e) { console.error(e); return false; });
+    }
+    function restoreSnaps(it) { return Promise.all((it.snaps || []).slice().reverse().map(function (sn) { return St().addSnapshot(sn.state, String(sn.reason || 'kopya').slice(0, 60) + ' (gizli yedekten)', SM ? SM.counts(sn.state) : null).catch(function () { return null; }); })); }
+    /* Girişte gizli yedek: aynı hesabın yedeği doğrudan alınır; sahibi bilinmeyen (oturumsuz) yedek bulutla aynıysa atılır, değilse sorulur. */
+    function vaultStep(remote) {
+      return vaultGet().then(function (items) {
+        var cur = X.state(); if (!items.length || !cur || !cur.isExample) return null;
+        var mine = items.filter(function (i) { return i.userId === user.id; })[0], leg = items.filter(function (i) { return !i.userId; })[0];
+        function adopt(it) { return vaultSet(items.filter(function (i) { return i !== it; })).then(function () { return restoreSnaps(it); }).then(function () { X.replaceState(S.validateState(JSON.parse(JSON.stringify(it.state)))); }); }
+        if (mine) return adopt(mine);
+        if (!leg) return null;
+        if (remote && remote.data && A.sameContent(leg.state, remote.data)) return vaultSet(items.filter(function (i) { return i !== leg; })).then(function () { return restoreSnaps(leg); });
+        var choice = null;
+        return openModal('Cihazdaki gizli veriler', '<h2>Bu cihazda gizli yedekte veri var</h2><p>Giriş yapmadan önce bu cihazda girilmiş veriler tanıtım modunda gizlendi: <b>' + esc(A.countsText(leg.counts || A.counts(leg.state))) + '</b> (' + esc(new Date(leg.at).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' })) + ' TSİ).</p>' +
+          '<p>Bunlar senin verilerinse bu hesaba aktarabilirsin; hesabındaki veriyle birleştirme ya da seçim sorusu ardından gelir. Başkasına aitse gizli kalsın.</p>' +
+          '<div class="row"><button type="button" class="btn primary" data-m="adopt">Evet, bu hesaba aktar</button><button type="button" class="btn" data-m="keep">Hayır, gizli kalsın</button></div>', function (act) {
+          if (act === 'adopt') { choice = 'adopt'; closeModal(); } else if (act === 'keep') closeModal();
+        }).then(function () { return choice === 'adopt' ? adopt(leg) : null; });
+      }).catch(function (e) { console.error(e); });
+    }
+
     /* ---------- Oturum olayları ---------- */
     function onAuth(ev, session) {
       if (ev === 'PASSWORD_RECOVERY') { newPasswordModal(); }
@@ -180,21 +243,26 @@
         client().then(function (c) { return c.auth.updateUser({ password: p1 }); }).then(function (r) { busyBtn(bg, false); if (r.error) throw r.error; closeModal(); X.toast('Parolan değişti.'); }).catch(function (e) { busyBtn(bg, false); err(bg, A.authMessage(e).msg); });
       });
     }
-    function signOutModal() {
+    function signOutModal(forceKeep) {
       menuOpen = false; paint();
-      var unsynced = user && meta.decided && meta.pushedHash && A.payloadHash(X.state()) !== meta.pushedHash;
-      return openModal('Çıkış yap', '<h2>Çıkış yapılsın mı?</h2><p>Bu cihazdaki veriler kalır; misafir olarak kullanmaya devam edebilirsin. Hesabındaki veriler bulutta güvende.</p>' +
-        (unsynced ? '<p class="notice warn">Henüz buluta gönderilmemiş değişiklikler var. Çıkmadan önce eşitlenmeye çalışılacak.</p>' : '') +
-        '<label class="chk"><input type="checkbox" id="acc-wipe"> Bu cihazdaki verileri de temizle (önce otomatik kopya alınır; hesabındakiler silinmez)</label><div class="row"><button type="button" class="btn primary" data-m="do">Çıkış yap</button><button type="button" class="btn" data-m="close">Vazgeç</button></div>', function (act, t, bg) {
+      var unsynced = needsSync();
+      var html = forceKeep
+        ? '<h2>Değişikliklerin henüz hesabına gönderilemedi</h2><p class="notice warn">Bağlantı sorunu olabilir. Yine de çıkarsan bu cihazdaki değişikliklerin <b>şifreli gizli yedekte</b> saklanır ve bir sonraki girişinde hesabınla birleştirilir; hiçbir şey kaybolmaz. Ekranda yalnızca örnek veri görünür.</p>'
+        : '<h2>Çıkış yapılsın mı?</h2><p>Çıkınca kişisel verilerin bu cihazın ekranından ve depolamasından kaldırılır; yalnızca örnek/tanıtım verisi görünür. Verilerin hesabında güvende; tekrar giriş yapınca geri gelir.</p>' + (unsynced ? '<p class="notice warn">Henüz buluta gönderilmemiş değişiklikler var. Çıkmadan önce eşitlenmeye çalışılacak.</p>' : '');
+      return openModal('Çıkış yap', html + '<p class="md-err neg" role="alert"></p><div class="row"><button type="button" class="btn primary" data-m="do">' + (forceKeep ? 'Yine de çık (gizli yedekle)' : 'Çıkış yap') + '</button><button type="button" class="btn" data-m="close">Vazgeç</button></div>', function (act, t, bg) {
         if (act !== 'do') return;
-        var wipe = bg.querySelector('#acc-wipe').checked; t.disabled = true;
-        var pre = unsynced && navigator.onLine !== false ? syncNow().catch(function () { }) : Promise.resolve();
-        pre.then(function () { return client(); }).then(function (c) { return c.auth.signOut({ scope: 'local' }); }).catch(function () { }).then(function () {
-          user = null; signedHandled = null; status = { kind: 'guest' }; stopPoll(); meta.signedOutAt = Date.now(); saveMeta();
-          try { localStorage.removeItem(AUTH_STORE); } catch (e) { /* */ }
-          closeModal();
-          if (wipe) return X.snapshot('Çıkış öncesi (cihaz temizlendi)').then(function () { meta = {}; saveMeta(); X.replaceFresh(S.exampleState(), 'Çıkış yapıldı; bu cihazdaki veriler temizlendi (otomatik kopyada saklı). Örnek veri gösteriliyor.'); });
-          X.toast('Çıkış yapıldı. Veriler bu cihazda kalmaya devam ediyor.'); paint();
+        t.disabled = true; var uid = user && user.id;
+        var pre = !forceKeep && unsynced && meta.decided && !meta.paused && navigator.onLine !== false
+          ? syncNow().then(function () { if (busy) return new Promise(function (r) { setTimeout(r, 2500); }).then(syncNow); }).catch(function () { }) : Promise.resolve();
+        pre.then(function () {
+          if (!forceKeep && needsSync()) { closeModal(); setTimeout(function () { signOutModal(true); }, 50); return null; }
+          var keep = needsSync();
+          return client().then(function (c) { return c.auth.signOut({ scope: 'local' }); }).catch(function () { }).then(function () {
+            user = null; signedHandled = null; status = { kind: 'guest' }; stopPoll();
+            try { localStorage.removeItem(AUTH_STORE); } catch (e) { /* */ }
+            closeModal();
+            return hideLocal({ userId: uid, keep: keep, reason: 'çıkış (eşitlenmemiş değişiklikler)' });
+          }).then(function () { X.toast('Çıkış yapıldı. Kişisel verilerin bu cihazdan kaldırıldı.'); setTimeout(function () { location.reload(); }, 700); });
         });
       });
     }
@@ -305,8 +373,7 @@
     function initial() {
       if (!user || !sb) return Promise.resolve(null);
       busy = true; setStatus('syncing', 'Hesabın kontrol ediliyor…');
-      return api().get().then(function (remote) {
-        busy = false;
+      return api().get().then(function (remote) { busy = false; return vaultStep(remote).then(function () { return remote; }); }).then(function (remote) {
         var local = X.state(), d = A.decideInitial({ local: local, remote: remote, meta: meta, userId: user.id });
         var base = { userId: user.id, decided: true, lastSyncAt: 0 };
         if (d.action === 'sync') { meta.decided = true; saveMeta(); return syncNow(); }
@@ -318,7 +385,7 @@
           var p2 = local.isExample ? X.snapshot('Hesaba geçmeden önce (örnek veri)').then(function () { X.replaceState(A.withLocal(S.validateState(JSON.parse(JSON.stringify(remote.data))), local)); }) : Promise.resolve();
           return p2.then(function () { meta = Object.assign(base, { version: remote.version, pushedHash: A.payloadHash(X.state()) }); saveMeta(); setStatus('ok'); });
         }
-        if (d.action === 'pull') {
+        if (d.action === 'pull' || d.action === 'same-content') {
           return X.snapshot('Hesaptaki veri alınmadan önce').then(function () {
             var st = A.withLocal(S.validateState(JSON.parse(JSON.stringify(remote.data))), local); if (remote.data._sync) st._sync = remote.data._sync;
             X.replaceState(st); meta = Object.assign(base, { version: remote.version, pushedHash: A.payloadHash(X.state()), lastSyncAt: Date.now() }); saveMeta(); setStatus('ok');
@@ -411,11 +478,11 @@
     /* ---------- Ana sayfa: misafir tanıtımı ve yeni kullanıcı paneli ---------- */
     function heroHtml() {
       var st = X.state(), ex = st && st.isExample;
-      return '<section class="card acct-hero" aria-labelledby="acct-hero-h"><button type="button" class="acct-x" data-acc="hero-close" aria-label="Tanıtımı kapat">✕</button>' +
+      return '<section class="card acct-hero" aria-labelledby="acct-hero-h">' +
         '<h2 id="acct-hero-h">Finans Pusulası nedir?</h2><p class="acct-lead">Bütçeni, birikimini ve <b>helal (katılım esaslı)</b> portföyünü tek yerde yönet: her gün ne alıp satman, neyi beklemen gerektiğini gerekçesiyle gösterir.</p>' +
         '<ul class="acct-feats"><li><b>📌 Bugün ne yapmalıyım?</b><span>Al, ekle, azalt, bekle kararları; alım bölgesi, stop ve hedef seviyeleriyle.</span></li><li><b>🧭 Portföy oluşturucu</b><span>Profiline göre skorlu portföy, geçmiş getiri ve gelecek senaryoları.</span></li><li><b>📊 Bütçe ve hedefler</b><span>Gelir-gider, kartlar, acil fon ve hedeflerine giden yol.</span></li><li><b>📄 Raporlar</b><span>PDF ve Excel raporlar, seans raporları, haber ve uyarılar.</span></li></ul>' +
-        '<p class="hint">' + (ex ? 'Şu an <b>örnek veri</b> görüyorsun; istediğin gibi gezebilirsin. ' : '') + 'Hesap açmadan da kullanabilirsin: veriler yalnızca bu cihazda kalır. Ücretsiz hesapla verilerin tüm cihazlarında eşitlenir.</p>' +
-        '<div class="row"><button type="button" class="btn primary" data-acc="open-up">Ücretsiz hesap aç</button><button type="button" class="btn" data-acc="profile">Yatırımcı profilimi çıkar</button><button type="button" class="btn" data-acc="open">Giriş yap</button><button type="button" class="btn link" data-acc="hero-close">Siteyi gez</button></div></section>';
+        '<p class="hint">' + (ex ? 'Şu an <b>örnek veri</b> görüyorsun; istediğin gibi gezebilirsin. ' : '') + 'Giriş yapmadan yalnızca tanıtım/örnek veri görünür; kişisel veriler gösterilmez. Giriş yapınca kendi verilerin hesabından yüklenir ve tüm cihazlarında eşitlenir. ' + (ex ? '' : '<b>Giriş yapmadan girdiğin veriler bu oturumdan sonra gösterilmez</b> (giriş yapınca hesabına aktarabilirsin).') + '</p>' +
+        '<div class="row"><button type="button" class="btn primary" data-acc="open-up">Ücretsiz hesap aç</button><button type="button" class="btn" data-acc="profile">Yatırımcı profilimi çıkar</button><button type="button" class="btn" data-acc="open">Giriş yap</button></div></section>';
     }
     function todoList() {
       var s = X.state() || {}, t = lsGet(TODO_KEY, {}) || {};
@@ -442,7 +509,7 @@
       return h;
     }
     function homeTop() {
-      if (!user && !lsGet(HERO_KEY, false)) return heroHtml();
+      if (!user) return heroHtml();
       if (user && status.kind === 'not-ready') return '<div class="notice warn">☁ ' + esc(status.msg) + '</div>';
       if (user && meta.paused) return '<div class="notice">☁ Verilerin henüz hesabına yüklenmedi; yalnızca bu cihazda. <button type="button" class="btn small primary" data-acc="upload">Hesabıma yükle</button></div>';
       return '';
@@ -451,7 +518,7 @@
     /* ---------- Ayarlar kartları ---------- */
     function settingsCards() {
       var h = '<section class="card acct-set"><h2>Hesap ve bulut eşitleme</h2>';
-      if (!user) h += '<p>Şu an <b>misafir</b> olarak kullanıyorsun: veriler yalnızca bu cihazda. Ücretsiz hesapla verilerin bulutta yedeklenir ve tüm cihazlarında eşitlenir. Giriş yapınca bu cihazdaki veriyi hesabına yüklemek isteyip istemediğin sorulur.</p><div class="row"><button type="button" class="btn primary" data-acc="open-up">Kayıt ol</button><button type="button" class="btn" data-acc="open">Giriş yap</button></div>';
+      if (!user) h += '<p>Giriş yapmadın: yalnızca tanıtım/örnek veri gösteriliyor, kişisel veri yok. Giriş yapınca verilerin hesabından yüklenir ve tüm cihazlarında eşitlenir.</p><div class="row"><button type="button" class="btn primary" data-acc="open-up">Kayıt ol</button><button type="button" class="btn" data-acc="open">Giriş yap</button></div>';
       else {
         var conf = lsGet(CONF_KEY, []) || [];
         h += '<p>Hesap: <b>' + esc(user.email || '') + '</b></p><p><span class="acct-dot ' + dotCls() + '" aria-hidden="true"></span> ' + esc(statusText()) + (status.msg && status.kind !== 'ok' ? ' — ' + esc(status.msg) : '') + '</p>' +
@@ -524,7 +591,7 @@
       document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && user && meta.decided && !meta.paused && (!meta.lastSyncAt || Date.now() - meta.lastSyncAt > 60000)) schedule(400); });
     }
     return {
-      start: start, onSaved: onSaved, homeTop: homeTop, wantsWelcome: wantsWelcome, welcomePage: welcomePage, settingsCards: settingsCards, signedIn: function () { return !!user; },
+      start: start, guard: guard, onSaved: onSaved, homeTop: homeTop, wantsWelcome: wantsWelcome, welcomePage: welcomePage, settingsCards: settingsCards, signedIn: function () { return !!user; },
       profile: function () { return prof; }, token: function () { return user ? client().then(function (c) { return c.auth.getSession(); }).then(function (r) { return r && r.data && r.data.session ? r.data.session.access_token : null; }).catch(function () { return null; }) : Promise.resolve(null); }, openAuth: authModal, openProfile: profileModal, syncNow: syncNow,
       _debug: function () { return { user: user, meta: meta, status: status, prof: prof, models: models, busy: busy }; }
     };

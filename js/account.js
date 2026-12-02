@@ -159,6 +159,20 @@
     return t.length ? t.join(', ') : 'kayıt yok';
   }
 
+  /* Aynı içerik, farklı kayıt numaraları (aynı döküm iki ayrı yerde içe aktarılmış): alım-satımlar sembol/tarih/yön/adet/fiyat/komisyon ile eşleşir ve
+   * alım-satım ve varlık dışındaki hiçbir koleksiyonda kayıt yoktur. Birleştirmek kayıtları ikiye katlayacağı için bu durumda hesaptaki alınır. */
+  function tradeSig(s) {
+    var by = {}; (s.assets || []).forEach(function (a) { if (a) by[a.id] = a.symbol || a.ticker || a.name || a.id; });
+    return (s.trades || []).map(function (t) { return [by[t.assetId] || t.assetId, t.date, t.side, t.qty, t.price, t.fee || 0, t.currency || ''].join('|'); }).sort().join('\n');
+  }
+  function sameContent(a, b) {
+    if (!a || !b) return false; var ca = counts(a), cb = counts(b), k;
+    if (!ca.alimSatim) return false;
+    for (k in ca) if (ca[k] !== cb[k]) return false;
+    for (k in ca) if (k !== 'alimSatim' && k !== 'varlik' && ca[k]) return false;
+    return tradeSig(a) === tradeSig(b);
+  }
+
   /* ---------- İlk giriş kararı ----------
    * local: bu cihazdaki durum; remote: buluttaki satır ({data, version} | null); meta: bu cihazın eşitleme kaydı; userId: oturum.
    * 'sync' (zaten bağlı) · 'new' (iki taraf da boş) · 'offer-upload' (yalnız cihazda veri) · 'pull' (yalnız bulutta) · 'bind' (aynı veri) · 'choose' (ikisi de farklı) */
@@ -171,6 +185,7 @@
     if (lEmpty) return { action: rEmpty ? 'bind-empty' : 'pull', remote: counts(rData) };
     if (rEmpty) return { action: 'offer-upload', local: counts(local), remoteRow: true };
     if (payloadHash(local) === payloadHash(rData)) return { action: 'bind' };
+    if (sameContent(local, rData)) return { action: 'same-content', remote: counts(rData) };
     return { action: 'choose', local: counts(local), remote: counts(rData), remoteAt: remote.updated_at || null };
   }
 
@@ -255,5 +270,5 @@
 
   return { CONFIG: CONFIG, QUESTIONS: QUESTIONS, PROFILE_LABEL: PROFILE_LABEL, defaults: defaults, cleanAnswers: cleanAnswers, missing: missing, score: score, variants: variants,
     LOCAL_ONLY: LOCAL_ONLY, scrub: scrub, reattach: reattach, cloudPayload: cloudPayload, withLocal: withLocal, stable: stable, hash: hash, payloadHash: payloadHash, counts: counts, realCount: realCount, countsText: countsText,
-    decideInitial: decideInitial, syncRound: syncRound, classify: classify, authMessage: authMessage, validEmail: validEmail, passwordIssue: passwordIssue, parseAuthHash: parseAuthHash };
+    decideInitial: decideInitial, sameContent: sameContent, syncRound: syncRound, classify: classify, authMessage: authMessage, validEmail: validEmail, passwordIssue: passwordIssue, parseAuthHash: parseAuthHash };
 });

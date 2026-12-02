@@ -152,10 +152,10 @@
   function renderBanner() {
     var b = $('#banner');
     if (state.isExample) {
-      b.innerHTML = '<div class="banner example" role="note"><div class="grow"><b>ÖRNEK VERİ</b> — Gördüğün rakamlar örnektir, gerçek değildir. Kendi rakamlarını girmeye hazır olduğunda temizle veya üzerine yaz.</div>' +
-        (PD && PDui && PDui.available() ? '<button class="btn small primary" data-act="personal-open">🔐 Kişisel verilerimi aç</button>' : '') + '<button class="btn small" data-act="example-mine">Bunlar artık benim verilerim</button>' +
-        '<button class="btn small" data-act="refresh-example">Örnek veriyi yenile</button>' +
-        '<button class="btn small danger" data-act="example-clear">Örnek veriyi temizle</button></div>';
+      b.innerHTML = '<div class="banner example" role="note"><div class="grow"><b>TANITIM MODU · ÖRNEK VERİ</b> — Gördüğün rakamlar örnektir, gerçek değildir.' + (ACC && !ACC.signedIn() ? ' Kendi verilerini görmek için giriş yap; kişisel veriler giriş yapmadan gösterilmez.' : ' Kendi rakamlarını girmeye hazır olduğunda temizle veya üzerine yaz.') + '</div>' +
+        (PD && PDui && PDui.available() ? '<button class="btn small primary" data-act="personal-open">🔐 Kişisel verilerimi aç</button>' : '') +
+        (ACC && !ACC.signedIn() ? '<button class="btn small primary" data-acc="open">Giriş yap / Kayıt ol</button>' : '<button class="btn small" data-act="example-mine">Bunlar artık benim verilerim</button><button class="btn small danger" data-act="example-clear">Örnek veriyi temizle</button>') +
+        '<button class="btn small" data-act="refresh-example">Örnek veriyi yenile</button></div>';
     } else b.innerHTML = '';
     if (SUI) b.innerHTML += SUI.banner();
   }
@@ -2215,7 +2215,7 @@
     // v8.12.0: kullanıcı hesabı (Supabase) — isteğe bağlı; misafir kullanım aynen sürer
     if (window.AccountUI && window.Account) {
       try {
-        ACC = window.AccountUI({ state: function () { return state; }, replaceState: replaceState, replaceFresh: function (obj, msg) { return resetAll(obj, msg); }, render: function () { if (state) render(); }, toast: toast, esc: esc, tip: tip, tab: function () { return tab; },
+        ACC = window.AccountUI({ state: function () { return state; }, replaceState: replaceState, demoSwap: function (ex) { state = ex; lastSaved = null; return persist({ noStamp: true }); }, replaceFresh: function (obj, msg) { return resetAll(obj, msg); }, render: function () { if (state) render(); }, toast: toast, esc: esc, tip: tip, tab: function () { return tab; },
           S: S, SM: SM, loadScript: loadScript, aui: function () { return AUI; }, snapshot: function (r) { return SUI && SUI.snapshot ? SUI.snapshot(r) : Promise.resolve(); },
           addSnapshot: function (obj, r) { return Store.addSnapshot(obj, r, SM ? SM.counts(obj) : null).catch(function (e) { console.error(e); }); } });
       } catch (e) { console.error(e); ACC = null; }
@@ -2274,6 +2274,10 @@
       return Store.migrateSecrets().then(function () { return Store.loadApiKeys(); }).then(function (k) { aiCfg.keys = k.ai; }).catch(function (e) { console.error(e); });
     }).then(function () {
       if (!state) return;
+      return (ACC && ACC.guard ? ACC.guard() : Promise.resolve(false)).catch(function (e) { console.error(e); }).then(function () { return afterGuard(); });
+    });
+    function afterGuard() {
+      if (!state) return;
       setView(state.settings.view || 'simple');
       if (recordNw()) persist();
       route();
@@ -2291,7 +2295,7 @@
         setTimeout(function () { if (PUI && PUI.autoPrices) PUI.autoPrices(); }, 2500);
         setInterval(function () { if (PUI && PUI.autoPrices && !document.hidden) PUI.autoPrices(); }, 30 * 60 * 1000);
       }
-    });
+    }
   }
   /* Çevrimdışı kabuk (sw.js). Yalnızca http(s) üzerinde; file:// ile açılınca kaydedilmez.
    * v8.7.1: yeni sürüm kendiliğinden devreye girer; kullanıcı o an bir form/pencerede yazıyorsa yenilemez, "Yeni sürüm yüklendi — Yenile" der. */
