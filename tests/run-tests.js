@@ -873,8 +873,15 @@
                                                           return require('./run-tests-v8140.js').run().then(function (r8140) {
                                                             var p8140 = r8140.filter(function (r) { return r.ok; }).length;
                                                             r8140.forEach(function (r) { console.log((r.ok ? '✓ ' : '✗ ') + r.name + (r.ok ? '' : '  → ' + r.err)); });
-                                                            console.log('\n' + p8140 + '/' + r8140.length + ' v8.14.0 testi geçti · toplam ' + (pAll + p8140) + '/' + (rAll + r8140.length));
+                                                            console.log('\n' + p8140 + '/' + r8140.length + ' v8.14.0 testi geçti');
                                                             if (p8140 !== r8140.length) process.exit(1);
+                                                            console.log('\n— v8.14.1 (Ana sayfa: grafikler en üstte) —');
+                                                            return require('./run-tests-v8141.js').run().then(function (r8141) {
+                                                              var p8141 = r8141.filter(function (r) { return r.ok; }).length;
+                                                              r8141.forEach(function (r) { console.log((r.ok ? '✓ ' : '✗ ') + r.name + (r.ok ? '' : '  → ' + r.err)); });
+                                                              console.log('\n' + p8141 + '/' + r8141.length + ' v8.14.1 testi geçti · toplam ' + (pAll + p8140 + p8141) + '/' + (rAll + r8140.length + r8141.length));
+                                                              if (p8141 !== r8141.length) process.exit(1);
+                                                            });
                                                           });
                                                         });
                                                       });

@@ -178,10 +178,11 @@
     }
     var ex = extraActions(), acts = ex.filter(function (x) { return x.level === 'danger'; }).concat(C.actions(an), ex.filter(function (x) { return x.level !== 'danger'; }));
     var h = accTop + '<h1>Ana sayfa <span class="muted" style="font-size:.9rem;font-weight:400">— ' + esc(ymLabel(an.nowYm)) + '</span></h1>';
-    if (TUI) h += TUI.homeCard(); // v8.11.0: bugün ne yapmalıyım?
-    // 1) Önce görseller: net varlık eğrisi + birikim halkası, üç alan kartı
-    if (HUI) h += HUI.homeCards();
+    // 1) Grafikler en üstte: net varlık eğrisi + birikim halkası, akış ve hedef halkaları (v8.14.1)
     h += safeSection(function () { return homeHero(an); });
+    h += safeSection(function () { return homeFlow(an); });
+    if (TUI) h += TUI.homeCard(); // v8.11.0: bugün ne yapmalıyım? (grafiklerin altında)
+    if (HUI) h += HUI.homeCards();
     h += safeSection(function () { return PUI.homeCards(); });
     if (HUI) h += HUI.homeMood();
     // 2) Bu ay ne yapmalıyım? (en önemli 3 öneri; kalanı katlanır)
@@ -189,8 +190,6 @@
     h += '<section class="card" style="margin-top:14px"><h2>Bu ay ne yapmalıyım?</h2><ul class="actions">' + top.map(actLi).join('') + '</ul>' +
       (more.length ? fold('home-more-acts', '+' + more.length + ' öneri daha', '', '<ul class="actions">' + more.map(actLi).join('') + '</ul>', true) : '') +
       '<p class="hint detail-only">Kural: Acil fon eksikse aylık fazlanın ' + M.withSuffix('%' + String(C.emergencyShareBp(state) / 100).replace('.', ',')) + ' acil fona, kalanı hedef dağılıma göre yatırıma' + (an.plan.riskyBlocked ? '; acil fon dolana kadar riskli alım önerilmez (Portföy → Risk kuralı)' : '') + '. Dağılım kuruşu kuruşuna yapılır; parçaların toplamı her zaman fazlaya eşittir.</p></section>';
-    // 3) Akış ve hedef halkaları (görsel)
-    h += safeSection(function () { return homeFlow(an); });
     if (SUI) h += safeSection(function () { return SUI.homeCard(); });
     // 4) Ayrıntılar: katlanır bölümler (sade görünümde kapalı, detaylıda açık)
     var act = an.actuals, last6 = [5, 4, 3, 2, 1, 0].map(function (k) { return S.addMonths(an.nowYm, -k); });

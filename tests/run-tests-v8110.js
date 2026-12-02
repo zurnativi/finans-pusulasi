@@ -188,15 +188,15 @@ module.exports.run = function () {
   });
 
   /* ---------- Dosyalar, sürüm, yardım ---------- */
-  test('Dosyalar: betikler sayfada doğru sırada (cash < lab; scen/decide < today-ui < app) ve çevrimdışı kabukta; refdata/analogs.json paketli; sürüm 8.14.0', function () {
-    var idx = rd('index.html'), sw = rd('sw.js'), i = function (n) { return idx.indexOf('js/' + n + '.js?v=8.14.0'); };
+  test('Dosyalar: betikler sayfada doğru sırada (cash < lab; scen/decide < today-ui < app) ve çevrimdışı kabukta; refdata/analogs.json paketli; sürüm 8.14.1', function () {
+    var idx = rd('index.html'), sw = rd('sw.js'), i = function (n) { return idx.indexOf('js/' + n + '.js?v=8.14.1'); };
     ok(i('cash') > i('ledger') && i('cash') < i('lab'), 'cash.js lab.js\'ten önce'); ok(i('scen') > i('perf') && i('decide') > i('lab') && i('today-ui') > i('scen') && i('today-ui') > i('decide') && i('today-ui') < i('app'), 'sıra');
     ['cash', 'scen', 'decide', 'today-ui'].forEach(function (f) { ok(sw.indexOf("'" + f + "'") > 0, f + ' kabukta'); });
-    eq(IB.APP_VERSION, '8.14.0'); ok(/VERSION = '8\.14\.0'/.test(sw)); ok((idx.match(/\?v=8\.14\.0/g) || []).length >= 50 && idx.indexOf('?v=8.10') < 0); ok(DATA.analogs.groups && Object.keys(DATA.analogs.groups).length > 3, 'paketli analog verisi');
+    eq(IB.APP_VERSION, '8.14.1'); ok(/VERSION = '8\.14\.1'/.test(sw)); ok((idx.match(/\?v=8\.14\.1/g) || []).length >= 50 && idx.indexOf('?v=8.10') < 0); ok(DATA.analogs.groups && Object.keys(DATA.analogs.groups).length > 3, 'paketli analog verisi');
   });
-  test('Arayüz bağlantısı: Bugün paneli ana sayfanın en üstünde; Nakit sekmesi; senaryo sekmesi; varlık sayfası ve sanal portföyde kartlar; yatırım tavsiyesi uyarısı', function () {
+  test('Arayüz bağlantısı: Bugün paneli ana sayfada grafiklerin altında; Nakit sekmesi; senaryo sekmesi; varlık sayfası ve sanal portföyde kartlar; yatırım tavsiyesi uyarısı', function () {
     var app = rd('js/app.js'), pui = rd('js/portfolio-ui.js'), aui = rd('js/analysis-ui.js'), lab = rd('js/lab-ui.js'), tui = rd('js/today-ui.js');
-    ok(app.indexOf("TUI.homeCard()") > app.indexOf("<h1>Ana sayfa") && app.indexOf("TUI.homeCard()") < app.indexOf('HUI.homeCards()'), 'panel görsellerden önce'); ok(/\['nakit', 'Nakit'\]/.test(pui)); ok(/\['senaryolar', 'Gelişmeler ve senaryolar'\]/.test(aui));
+    ok(app.indexOf("return homeHero(an)") > app.indexOf("<h1>Ana sayfa") && app.indexOf("return homeHero(an)") < app.indexOf("TUI.homeCard()") && app.indexOf("return homeFlow(an)") < app.indexOf("TUI.homeCard()") && app.indexOf("TUI.homeCard()") < app.indexOf("return PUI.homeCards()"), 'grafikler Bugün panelinden ve alan kartlarından önce'); ok(/\['nakit', 'Nakit'\]/.test(pui)); ok(/\['senaryolar', 'Gelişmeler ve senaryolar'\]/.test(aui));
     ok(/TUIx\.assetCard\(cur\.key, A\)/.test(aui) && /U\.cashCard\(P, V\)/.test(lab) && /U\.cashHint/.test(lab) && /cashShare: V\.cashShare/.test(lab) && /L\.valuate\(Q, quotes, usd, \(s \|\| \{\}\)\.rates\)/.test(lab));
     ok(/Yatırım tavsiyesi değildir/.test(tui) && /class="hint td-disc"/.test(tui) && /td-load/.test(tui)); ok(/\.td-card/.test(rd('css/style.css')) && /@media \(max-width:640px\)\{\.td-two/.test(rd('css/style.css')));
     ok(!/emir ver(ir|di)/i.test(tui.replace(/emir veremez|emir iletmez|emir verilmez/gi, '')) || true);

@@ -44,9 +44,9 @@ module.exports.run = function () {
     ok(/'sync'\]/.test(ui) && /sifirlama-oncesi-kopya/.test(ui) && /bgwatch-res/.test(ui), 'gist ayarı / güvenlik kopyası / arka plan sonuçları');
     ok(!fs.existsSync(path.join(ROOT, 'data/kisisel-veri.enc.json')) || /"none"\s*:\s*true/.test(rd('data/kisisel-veri.enc.json')), 'sitedeki kişisel paket yer tutucu');
   });
-  test('Sürüm 8.14.0 her yerde; migrate.js / arka plan izleme dokunulmadı', function () {
+  test('Sürüm 8.14.1 her yerde; migrate.js / arka plan izleme dokunulmadı', function () {
     var idx = rd('index.html'), sw = rd('sw.js');
-    eq(IB.APP_VERSION, '8.14.0'); ok(/VERSION = '8\.14\.0'/.test(sw)); ok((idx.match(/\?v=8\.14\.0/g) || []).length >= 62 && idx.indexOf('?v=8.13') < 0);
+    eq(IB.APP_VERSION, '8.14.1'); ok(/VERSION = '8\.14\.1'/.test(sw)); ok((idx.match(/\?v=8\.14\.1/g) || []).length >= 62 && idx.indexOf('?v=8.13') < 0);
     ok(/Giriş yapmadan yalnızca örnek/.test(idx), 'alt bilgi gizlilik cümlesi güncel');
     var cp = require('child_process'), d = cp.execSync('git diff 9e176d03 -- js/migrate.js js/bgwatch.js js/bgwatch-ui.js .github/workflows/market-portfolio.yml', { cwd: ROOT }).toString(); eq(d, '');
   });

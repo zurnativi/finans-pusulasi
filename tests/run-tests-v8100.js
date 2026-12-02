@@ -21,7 +21,7 @@ module.exports.run = function () {
       T('5', 'ccc', '2026-10-05', 'buy', 20, 50, 0), T('6', 'ccc', '2026-11-05', 'sell', 5, 60, 0), T('7', 'ccc', '2026-11-06', 'buy', 1, 55, 0)];
     s.prices = {}; return S.validateState(s);
   }
-  function build(s, o) { return RD.build(s, Object.assign({ today: '2026-12-01', version: '8.14.0' }, o || {})); }
+  function build(s, o) { return RD.build(s, Object.assign({ today: '2026-12-01', version: '8.14.1' }, o || {})); }
   function sec(d, id) { return d.sections.filter(function (x) { return x.id === id; })[0]; }
 
   test('Veri hazırlayıcı: gerçekleşen K/Z her tabloda aynı (kapanan + açıkta gerçekleşen = toplam; varlık, aylık ve işlem toplamları eşit)', function () {
@@ -94,11 +94,11 @@ module.exports.run = function () {
     ok(doc.getNumberOfPages() >= 4 && buf.slice(0, 4).toString() === '%PDF' && buf.length > 20000, 'geçerli PDF'); ok(buf.toString('latin1').indexOf('NotoSans') > 0, 'yazı tipi gömülü');
     var ttf = fs.readFileSync(path.join(ROOT, 'vendor/fonts/NotoSans-400.ttf')); ok(ttf.length > 10000 && ttf.length < 80000);
   });
-  test('Dosyalar ve sürüm: vendor kütüphaneleri + lisansları, yeni betikler sayfada (reports-ui\'dan önce) ve çevrimdışı kabukta; sürüm 8.14.0; migrate/bgwatch dokunulmadı', function () {
+  test('Dosyalar ve sürüm: vendor kütüphaneleri + lisansları, yeni betikler sayfada (reports-ui\'dan önce) ve çevrimdışı kabukta; sürüm 8.14.1; migrate/bgwatch dokunulmadı', function () {
     var idx = rd('index.html'), sw = rd('sw.js');
     ['vendor/exceljs.min.js', 'vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js', 'vendor/fonts/NotoSans-400.ttf', 'vendor/fonts/NotoSans-700.ttf', 'vendor/LICENSE-exceljs.txt', 'vendor/LICENSE-jspdf.txt', 'vendor/LICENSE-notosans-OFL.txt'].forEach(function (f) { ok(fs.existsSync(path.join(ROOT, f)), f); });
-    var a = idx.indexOf('js/reportdata.js?v=8.14.0'), b = idx.indexOf('js/reportexport.js?v=8.14.0'), c = idx.indexOf('js/reports-ui.js?v=8.14.0'); ok(a > 0 && b > a && c > b, 'sıra'); ok(/'reportdata', 'reportexport', 'reports-ui'/.test(sw));
-    eq(IB.APP_VERSION, '8.14.0'); ok(/VERSION = '8\.14\.0'/.test(sw)); ok(idx.indexOf('?v=8.9.1') < 0 && (idx.match(/\?v=8\.14\.0/g) || []).length >= 50);
+    var a = idx.indexOf('js/reportdata.js?v=8.14.1'), b = idx.indexOf('js/reportexport.js?v=8.14.1'), c = idx.indexOf('js/reports-ui.js?v=8.14.1'); ok(a > 0 && b > a && c > b, 'sıra'); ok(/'reportdata', 'reportexport', 'reports-ui'/.test(sw));
+    eq(IB.APP_VERSION, '8.14.1'); ok(/VERSION = '8\.14\.1'/.test(sw)); ok(idx.indexOf('?v=8.9.1') < 0 && (idx.match(/\?v=8\.14\.1/g) || []).length >= 50);
     ok(/sifirdan-midas-v2-2026-11-25/.test(rd('js/migrate.js'))); ok(/exceljs|jspdf/.test(idx) === false, 'kütüphaneler açılışta yüklenmez (tembel)');
     ok(/href="#raporlar\/veri-raporu"/.test(rd('js/reports-ui.js')) && /Veri raporu \(PDF · Excel\)/.test(rd('js/reports-ui.js')));
   });
