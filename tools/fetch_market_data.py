@@ -13,7 +13,7 @@ Hiçbir değer uydurulmaz: eksik/boş satırlar atılır ve sayısı kaydedilir;
 dosya (varsa) aynen bırakılır ve rapora 'stale' olarak yazılır.
 Kişisel, ticari olmayan kullanım içindir.
 """
-import json, os, sys, time, math, random, re, shutil, html, datetime, unicodedata, urllib.request, urllib.error, concurrent.futures as cf
+import json, os, sys, time, math, random, re, shutil, html, datetime, unicodedata, email.utils, urllib.request, urllib.error, concurrent.futures as cf
 import xml.etree.ElementTree as ET
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'market-data-out'
@@ -365,10 +365,22 @@ RSS = [('Dünya', 'https://www.dunya.com/rss?dunya'), ('Habertürk Ekonomi', 'ht
        ('MarketWatch', 'https://feeds.content.dowjones.io/public/rss/mw_topstories'),
        ('The Guardian Business', 'https://www.theguardian.com/business/rss'), ('NYT Business', 'https://rss.nytimes.com/services/xml/rss/nyt/Business.xml'),
        ('Investing.com', 'https://www.investing.com/rss/news.rss'),
-       ('Fed — para politikası', 'https://www.federalreserve.gov/feeds/press_monetary.xml'), ('ECB — basın', 'https://www.ecb.europa.eu/rss/press.html')]
+       ('Fed — para politikası', 'https://www.federalreserve.gov/feeds/press_monetary.xml'), ('ECB — basın', 'https://www.ecb.europa.eu/rss/press.html'),
+       # v8.15.0: daha çok ve daha taze kaynak (anahtarsız RSS/Atom; çalışmayanlar kaynak durumunda görünür). Başlık + bağlantı + saat saklanır.
+       ('AA Ekonomi', 'https://www.aa.com.tr/tr/rss/default?cat=ekonomi'), ('Sözcü Ekonomi', 'https://www.sozcu.com.tr/feeds-rss-category-ekonomi'),
+       ('CNN Türk Ekonomi', 'https://www.cnnturk.com/feed/rss/ekonomi/news'),
+       ('Sabah Ekonomi', 'https://www.sabah.com.tr/rss/ekonomi.xml'),
+       ('Investing.com TR', 'https://tr.investing.com/rss/news.rss'), ('Investing.com TR · Hisse', 'https://tr.investing.com/rss/news_25.rss'), ('Investing.com TR · Emtia', 'https://tr.investing.com/rss/news_11.rss'),
+       ('Investing.com · Hisse', 'https://www.investing.com/rss/news_25.rss'), ('Investing.com · Emtia', 'https://www.investing.com/rss/news_11.rss'), ('Investing.com · Kripto', 'https://www.investing.com/rss/news_301.rss'),
+       ('Yahoo Finance', 'https://feeds.finance.yahoo.com/rss/2.0/headline?s=^GSPC,^IXIC,GC=F,BTC-USD&region=US&lang=en-US'),
+       ('CNBC Finans', 'https://www.cnbc.com/id/10000664/device/rss/rss.html'), ('CNBC Gündem', 'https://www.cnbc.com/id/100003114/device/rss/rss.html'),
+       ('Coindesk', 'https://www.coindesk.com/arc/outboundfeeds/rss/'), ('Cointelegraph', 'https://cointelegraph.com/rss'), ('Oilprice', 'https://oilprice.com/rss/main'),
+       ('Fed — basın', 'https://www.federalreserve.gov/feeds/press_all.xml')]
 REGION = {'CNBC Ekonomi': 'global', 'BBC Business': 'global', 'MarketWatch': 'global', 'The Guardian Business': 'global', 'NYT Business': 'global', 'Investing.com': 'global',
-          'Fed — para politikası': 'global', 'ECB — basın': 'global'}
-OFFICIAL = {'Fed — para politikası': 'Fed', 'ECB — basın': 'ECB'}
+          'Fed — para politikası': 'global', 'ECB — basın': 'global', 'Investing.com · Hisse': 'global', 'Investing.com · Emtia': 'global', 'Investing.com · Kripto': 'global', 'Yahoo Finance': 'global',
+          'CNBC Finans': 'global', 'CNBC Gündem': 'global', 'Coindesk': 'global', 'Cointelegraph': 'global', 'Oilprice': 'global', 'Fed — basın': 'global'}
+FEEDUA = {'AA Ekonomi': 'Mozilla/5.0 (compatible; FinansPusulasi/1.0)'}   # AA kısa 'Mozilla/5.0' dizesinde bağlantıyı kesiyor
+OFFICIAL = {'Fed — para politikası': 'Fed', 'ECB — basın': 'ECB', 'Fed — basın': 'Fed'}
 FOLD = str.maketrans({'ı': 'I', 'İ': 'I', 'i': 'I', 'ş': 'S', 'Ş': 'S', 'ğ': 'G', 'Ğ': 'G', 'ü': 'U', 'Ü': 'U', 'ö': 'O', 'Ö': 'O', 'ç': 'C', 'Ç': 'C', 'â': 'A', 'Â': 'A', 'î': 'I', 'û': 'U'})
 def fold(t): return re.sub(r'\s+', ' ', (t or '').translate(FOLD).upper())
 ALIAS = {'THYAO': ['THY', 'TURK HAVA YOLLARI'], 'BIMAS': ['BIM'], 'TUPRS': ['TUPRAS'], 'SISE': ['SISECAM'], 'EREGL': ['ERDEMIR'], 'KCHOL': ['KOC HOLDING'], 'SAHOL': ['SABANCI HOLDING'],
@@ -438,17 +450,37 @@ def midas_fetch(known, max_new=12):
     return out, st
 
 MIDAS_STATUS = {}
+def parse_dt(txt):
+    """RSS/Atom tarih metni → UTC datetime (RFC 822, ISO 8601, 'YYYY-MM-DD HH:MM:SS' = UTC); olmazsa None."""
+    t = (txt or '').strip()
+    if not t: return None
+    try:
+        d = email.utils.parsedate_to_datetime(t)
+        if d is not None: return (d.replace(tzinfo=datetime.timezone.utc) if d.tzinfo is None else d).astimezone(datetime.timezone.utc)
+    except Exception: pass
+    try:
+        d = datetime.datetime.fromisoformat(t.replace('Z', '+00:00').replace(' ', 'T', 1) if re.match(r'\d{4}-\d\d-\d\d \d', t) else t.replace('Z', '+00:00'))
+        return (d.replace(tzinfo=datetime.timezone.utc) if d.tzinfo is None else d).astimezone(datetime.timezone.utc)
+    except Exception: return None
+
 def parse_rss(src, b):
     out = []
     try: root = ET.fromstring(b)
     except ET.ParseError: return out
-    for it in root.iter('item'):
-        t = html.unescape((it.findtext('title') or '').strip()); l = (it.findtext('link') or '').strip(); pd = it.findtext('pubDate') or ''
-        try: at = datetime.datetime.strptime(pd.strip()[:25].strip(), '%a, %d %b %Y %H:%M:%S').replace(tzinfo=datetime.timezone.utc)
-        except Exception: at = None
-        m = re.search(r'([+-]\d{4})$', pd.strip())
-        if at and m:
-            sg = 1 if m.group(1)[0] == '+' else -1; at = at - sg * datetime.timedelta(hours=int(m.group(1)[1:3]), minutes=int(m.group(1)[3:5]))
+    for it in root.iter():
+        tag = it.tag.rsplit('}', 1)[-1]
+        if tag not in ('item', 'entry'): continue
+        def ft(n):
+            for c in it:
+                if c.tag.rsplit('}', 1)[-1] == n and (c.text or '').strip(): return c.text.strip()
+            return ''
+        t = html.unescape(ft('title')); l = ft('link')
+        if tag == 'entry':   # Atom: <link href=...>
+            l = ''
+            for c in it:
+                if c.tag.rsplit('}', 1)[-1] == 'link' and c.get('href') and c.get('rel', 'alternate') == 'alternate': l = c.get('href').strip(); break
+                if c.tag.rsplit('}', 1)[-1] == 'link' and (c.text or '').strip() and not l: l = c.text.strip()
+        at = parse_dt(ft('pubDate') or ft('published') or ft('updated') or ft('date'))
         if t and l.startswith('http'): out.append({'title': t[:240], 'url': l[:400], 'src': src, 'at': at.strftime('%Y-%m-%dT%H:%M:%SZ') if at else None})
     return out
 
@@ -456,7 +488,9 @@ def news_fetch(rows, prio):
     status = {}; items = []
     for name, url in RSS:
         try:
-            b = http(url, headers={'Accept': 'application/rss+xml,application/xml,text/xml,*/*'}, tries=2, raw=True)
+            hd = {'Accept': 'application/rss+xml,application/xml,text/xml,*/*'}
+            if name in FEEDUA: hd['User-Agent'] = FEEDUA[name]
+            b = http(url, headers=hd, tries=2, raw=True)
             got = parse_rss(name, b)
             for g_ in got:
                 g_['reg'] = REGION.get(name, 'tr')
@@ -518,6 +552,20 @@ def news_fetch(rows, prio):
     for k, rx in topics.items():
         R = re.compile(rx); its = [x for x, ft in zip(allit, folded) if R.search(ft)][:40]
         write(os.path.join(OUT, 'news/topic/%s.json' % k), {'generatedAt': NOW.strftime('%Y-%m-%dT%H:%M:%SZ'), 'topic': k, 'items': its})
+    # v8.15.0: son 48 saatin alaka puanlı, kategori etiketli, tekilleştirilmiş özeti (siteyi kapalıyken de bu iş doldurur; site önce bunu okur)
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import news_relevance as NR
+        syms_by_url = {}
+        for sym, its in by.items():
+            for x in its: syms_by_url.setdefault(x['url'], [])
+            for x in its:
+                if sym not in syms_by_url[x['url']]: syms_by_url[x['url']].append(sym)
+        latest = NR.build_latest(allit, syms_by_url, NOW)
+        for k, v in status.items():
+            if k in latest['sources']: v['kept'] = latest['sources'][k]['kept']; v['dropped'] = latest['sources'][k]['dropped']
+        write(os.path.join(OUT, 'news/latest.json'), latest)
+    except Exception as e: print('latest.json üretilemedi:', str(e)[:200]); status['_latest'] = {'ok': False, 'err': str(e)[:100]}
     for sym, its in by.items():
         write(os.path.join(OUT, 'news/bist/%s.json' % sym), {'generatedAt': NOW.strftime('%Y-%m-%dT%H:%M:%SZ'), 'symbol': sym, 'keywords': keywords(sym, next((r['name'] for r in rows if r['s'] == sym), '')), 'items': its[:30]})
     return {'generatedAt': NOW.strftime('%Y-%m-%dT%H:%M:%SZ'), 'feeds': status, 'pool': len(allit), 'symbols': {k: len(v) for k, v in by.items()},

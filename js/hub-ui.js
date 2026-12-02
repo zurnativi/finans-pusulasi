@@ -4,7 +4,7 @@
   'use strict';
   window.HubUI = function (X) {
     var N = window.News, EV = window.Events, NT = window.Notify, MO = window.Mood, HD = window.HubData, esc = X.esc;
-    var ui = { f: { scope: 'all', topic: 'all', region: 'all', imp: 'medium', sort: 'rank', q: '', src: 'all' }, limit: 30, nf: { cat: 'all', sev: 'all', unread: false, hist: false }, open: {}, busy: false, err: null, kap: [], kapAt: 0, runAt: 0, procKey: '', proc: null };
+    var ui = { f: { scope: 'all', cat: 'all', topic: 'all', region: 'all', imp: 'auto', sort: 'fresh', q: '', src: 'all' }, limit: 30, nf: { cat: 'all', sev: 'all', unread: false, hist: false }, open: {}, busy: false, err: null, kap: [], kapAt: 0, runAt: 0, procKey: '', proc: null };
     var TOPICS = (window.NewsRules.topics || []).map(function (t) { return [t.id, t.label]; }).concat([['company', 'Şirket / KAP']]);
     var SEVC = { critical: 'sev-critical', high: 'sev-high', medium: 'sev-medium', info: 'sev-info', low: 'sev-info' };
     var SEVL = { critical: 'Kritik', high: 'Yüksek', medium: 'Orta', info: 'Bilgi', low: 'Düşük' };
@@ -35,11 +35,31 @@
     function hasData() { var d = HD.get(); return !!(d && (d.feed || d.calendar)); }
 
     /* ---------- Veri + motor ---------- */
+    /* v8.15.0: önce sunucunun puanlanmış 48 saatlik özeti (news/latest.json: alakasızlar elenmiş, kategori etiketli); yoksa/eskiyse eski akış (news/feed.json) */
+    function newsSource(d) {
+      var L = d.latest, F = d.feed, lg = L && L.generatedAt ? Date.parse(L.generatedAt) : 0, fg = F && F.generatedAt ? Date.parse(F.generatedAt) : 0;
+      if (L && L.items && L.items.length && lg >= fg - 3600000) return { items: L.items, gen: L.generatedAt, latest: true, meta: L };
+      return { items: (F && F.items) || [], gen: F && F.generatedAt || null, latest: false, meta: null };
+    }
+    var CAT_OF_TOPIC = { rates_tr: 'makro', inflation: 'makro', politics_tr: 'makro', fx: 'makro', rates_us: 'fed', rates_eu: 'fed', macro_us: 'fed', geo: 'fed', rating: 'fed', gold: 'emtia', energy: 'emtia', crypto: 'kripto', equity_tr: 'bist', equity_us: 'abd' };
+    var CATS = [['bist', 'BIST'], ['abd', 'ABD'], ['makro', 'Makro/TR'], ['fed', 'Fed/Küresel'], ['emtia', 'Altın/Emtia'], ['kripto', 'Kripto']];
+    function catsOf(it) {
+      if (it._cats) return it._cats; var c = (it.c || []).slice();
+      if (!c.length) { (it.imp && it.imp.topics || []).forEach(function (t) { var k = CAT_OF_TOPIC[t]; if (k && c.indexOf(k) < 0) c.push(k); }); if (it.kap && c.indexOf('bist') < 0) c.push('bist'); }
+      it._cats = c; return c;
+    }
+    function watchList() { var s = X.state(), wl = (s && s.analysis && s.analysis.watchlist) || []; return wl.map(function (w) { return { key: w.key, name: w.name || '', sym: String(w.key || '').indexOf(':') > 0 ? String(w.key).split(':')[1] : null }; }); }
     function procNews(d, hold) {
-      var key = (d.loadedAt || 0) + '|' + hold.map(function (h) { return h.key + h.value; }).join(',') + '|' + ui.kapAt, t = Date.now();
+      var src = newsSource(d), wl = watchList(), key = (d.loadedAt || 0) + '|' + src.gen + '|' + hold.map(function (h) { return h.key + h.value; }).join(',') + '|' + wl.map(function (w) { return w.key; }).join(',') + '|' + ui.kapAt, t = Date.now();
       if (ui.procKey === key && ui.proc) return ui.proc;
-      var items = ((d.feed && d.feed.items) || []).concat(ui.kap);
-      ui.proc = N.process(items, hold, t); ui.procKey = key; return ui.proc;
+      var items = src.items.concat(ui.kap);
+      ui.proc = N.process(items, hold, t);
+      // izleme listesi: başlıkta izlediğin varlık geçiyorsa "Portföyümle ilgili" sayılır (tarayıcıda eşleşir; sunucu kişisel veri bilmez)
+      if (wl.length) ui.proc.forEach(function (it) {
+        if (it.kap) return; var f = N.fold(it.t), hit = wl.filter(function (w) { return N.aliasesOf(w).some(function (a) { return N.hasWord(f, a); }); });
+        if (hit.length) { it.watch = hit.map(function (w) { return w.name || w.sym || w.key; }); it.mine = true; }
+      });
+      ui.src = src; ui.procKey = key; return ui.proc;
     }
     function loadKap(hold) {
       if (Date.now() - ui.kapAt < 10 * 60000) return Promise.resolve();
@@ -134,15 +154,16 @@
 
     /* ======================= HABER AKIŞI ======================= */
     function filtered(procd) {
-      var f = ui.f, q = N.fold(f.q || ''), rank = { low: 0, medium: 1, high: 2, critical: 3 };
+      var f = ui.f, q = N.fold(f.q || ''), rank = { low: 0, medium: 1, high: 2, critical: 3 }, impF = f.imp === 'auto' ? (ui.src && ui.src.latest ? 'all' : 'medium') : f.imp;
       return procd.filter(function (it) {
         if (f.scope === 'mine' && !it.mine) return false;
+        if (f.cat !== 'all' && catsOf(it).indexOf(f.cat) < 0) return false;
         if (f.topic !== 'all' && it.imp.topics.indexOf(f.topic) < 0) return false;
         if (f.region === 'tr' && it.r !== 'tr') return false; if (f.region === 'global' && it.r === 'tr') return false; if (f.region === 'official' && !it.o) return false;
-        if (f.imp !== 'all' && rank[it.imp.level] < rank[f.imp] && !(it.mine && it.exp.direct && rank[it.imp.level] >= 1)) return false;
+        if (impF !== 'all' && rank[it.imp.level] < rank[impF] && !(it.mine && it.exp.direct && rank[it.imp.level] >= 1)) return false;
         if (f.src !== 'all' && it.s !== f.src) return false;
         if (q && N.fold(it.t).indexOf(q) < 0) return false; return true;
-      }).sort(function (a, b) { return f.sort === 'time' ? ((a.a || '') < (b.a || '') ? 1 : -1) : (b.imp.rank + (b.mine ? 8 : 0)) - (a.imp.rank + (a.mine ? 8 : 0)); });
+      }).sort(function (a, b) { if (f.sort === 'fresh' && !!a.mine !== !!b.mine) return a.mine ? -1 : 1; return f.sort === 'time' || f.sort === 'fresh' ? ((a.a || '') < (b.a || '') ? 1 : -1) : (b.imp.rank + (b.mine ? 8 : 0)) - (a.imp.rank + (a.mine ? 8 : 0)); });
     }
     function newsItem(it, now) {
       var at = it.a ? Date.parse(it.a) : NaN, badges = [];
@@ -152,6 +173,8 @@
       if (dir.length > 4) badges.push('<span class="bd mine">+' + (dir.length - 4) + ' varlık daha</span>');
       ind.forEach(function (m) { var g = N.groupOf(m.h); (byG[g] = byG[g] || []).push(m); });
       Object.keys(byG).forEach(function (g) { badges.push('<span class="bd topic" title="' + esc(byG[g].map(function (m) { return m.h.name; }).join(', ') + ' — ' + byG[g][0].why) + '">◦ Dolaylı: ' + esc(N.GROUPS[g].short) + (byG[g].length > 1 ? ' (' + byG[g].length + ' varlık)' : ': ' + esc(byG[g][0].h.name)) + '</span>'); });
+      if (it.watch && it.watch.length) badges.push('<span class="bd mine" title="İzleme listendeki varlık başlıkta geçiyor">★ İzleme listende: ' + esc(it.watch.slice(0, 3).join(', ')) + '</span>');
+      catsOf(it).forEach(function (k) { var c = CATS.filter(function (x) { return x[0] === k; })[0]; if (c) badges.push('<span class="bd cat">' + esc(c[1]) + '</span>'); });
       if (it.n > 1) badges.push('<span class="bd">' + it.n + ' kaynak</span>');
       var topics = it.imp.topics.map(function (t) { return N.topicLabel(t); });
       return '<li class="nw ' + (SEVC[it.imp.level] || '') + '"><div class="nw-h">' + sevPill(it.imp.level) + ' ' + (url(it.u) ? '<a href="' + esc(it.u) + '" target="_blank" rel="noopener noreferrer">' + esc(it.t) + '</a>' : esc(it.t)) + '</div>' +
@@ -165,21 +188,24 @@
       var d = HD.get() || {}, hold = holdings(), h = '', now = Date.now(); if (!hasData()) return loading();
       var procd = procNews(d, hold), list = filtered(procd), shown = list.slice(0, ui.limit), f = ui.f, nmine = procd.filter(function (x) { return x.mine && x.imp.level !== 'low'; }).length;
       var hi = procd.filter(function (x) { return (x.imp.level === 'critical' || x.imp.level === 'high') && x.a && now - Date.parse(x.a) < 24 * 3600000; });
-      var last = (d.feed && d.feed.generatedAt) || null;
+      var last = (ui.src && ui.src.gen) || (d.feed && d.feed.generatedAt) || null, lm = ui.src && ui.src.meta;
       h += '<section class="card hub-sum"><div class="hub-kpis">' +
         '<div><span class="k">Son 24 saatte kritik/yüksek</span><b class="' + (hi.length ? 'neg' : '') + '">' + hi.length + '</b><small>haber</small></div>' +
         '<div><span class="k">Portföyünle ilgili</span><b>' + nmine + '</b><small>haber (orta ve üstü)</small></div>' +
-        '<div><span class="k">Toplam başlık</span><b>' + procd.length + '</b><small>tekrarlar birleştirildi · ' + ((d.feed && d.feed.items && d.feed.items.length) || 0) + ' ham</small></div>' +
+        '<div><span class="k">Toplam başlık</span><b>' + procd.length + '</b><small>tekrarlar birleştirildi · ' + (ui.src ? ui.src.items.length : 0) + (lm ? ' seçilmiş (son ' + lm.hours + ' sa; ' + (lm.dropped || 0) + ' alakasız elendi)' : ' ham') + '</small></div>' +
         '<div><span class="k">Son güncelleme</span><b class="sm">' + esc(last ? tsiIso(last) : '—') + '</b><small><button class="btn small" data-hub="refresh" type="button"' + (ui.busy ? ' disabled' : '') + '>' + (ui.busy ? 'Yenileniyor…' : 'Yenile') + '</button></small></div></div>' + srcLine(d) + '</section>';
-      h += '<section class="card hub-filters" aria-label="Filtreler"><div class="flt">' + seg('scope', f.scope, [['all', 'Tümü'], ['mine', '★ Portföyümle ilgili']]) +
+      var cc = {}; procd.forEach(function (x) { catsOf(x).forEach(function (k) { cc[k] = (cc[k] || 0) + 1; }); });
+      h += '<section class="card hub-filters" aria-label="Filtreler"><div class="hub-chips" role="group" aria-label="Kategori">' + [['all', 'Tümü', procd.length]].concat(CATS.map(function (c) { return [c[0], c[1], cc[c[0]] || 0]; })).map(function (c) {
+        return '<button type="button" class="chip' + (f.cat === c[0] ? ' on' : '') + '" data-hubf="cat" data-v="' + c[0] + '" aria-pressed="' + (f.cat === c[0]) + '">' + esc(c[1]) + ' <small>' + c[2] + '</small></button>'; }).join('') + '</div>' +
+        '<div class="flt">' + seg('scope', f.scope, [['all', 'Tümü'], ['mine', '★ Portföyümle ilgili (' + nmine + ')']]) +
         '<label>Sınıf <select data-hubf="topic">' + opts([['all', 'Hepsi']].concat(TOPICS), f.topic) + '</select></label>' +
         '<label>Bölge <select data-hubf="region">' + opts([['all', 'Hepsi'], ['tr', 'Türkiye'], ['global', 'Küresel'], ['official', 'Yalnız resmî kurum']], f.region) + '</select></label>' +
-        '<label>Önem <select data-hubf="imp">' + opts([['critical', 'Yalnız kritik'], ['high', 'Yüksek ve üstü'], ['medium', 'Orta ve üstü'], ['all', 'Hepsi (düşük dahil)']], f.imp) + '</select></label>' +
+        '<label>Önem <select data-hubf="imp">' + opts([['auto', 'Otomatik'], ['critical', 'Yalnız kritik'], ['high', 'Yüksek ve üstü'], ['medium', 'Orta ve üstü'], ['all', 'Hepsi (düşük dahil)']], f.imp) + '</select></label>' +
         '<label>Kaynak <select data-hubf="src">' + opts([['all', 'Hepsi']].concat(srcNames(d).map(function (n) { return [n, n]; })), f.src) + '</select></label>' +
-        '<label>Sıra <select data-hubf="sort">' + opts([['rank', 'Önem'], ['time', 'Zaman']], f.sort) + '</select></label>' +
+        '<label>Sıra <select data-hubf="sort">' + opts([['fresh', 'En yeni (portföyüm önce)'], ['time', 'Yalnız zaman'], ['rank', 'Önem']], f.sort) + '</select></label>' +
         '<input type="search" id="hub-q" data-hubf="q" placeholder="Haberlerde ara" value="' + esc(f.q) + '" aria-label="Haberlerde ara"></div></section>';
       h += '<section class="card"><h2>Haberler <small class="muted">(' + list.length + ' sonuç)</small></h2>' + (hold.length ? '' : '<p class="hint">Portföyünde varlık yok; “Portföyümle ilgili” etiketleri varlık ekleyince çıkar.</p>') +
-        (shown.length ? '<ul class="nwl">' + shown.map(function (it) { return newsItem(it, now); }).join('') + '</ul>' : '<p class="muted">Bu filtrelerle haber yok. ' + (f.imp !== 'all' ? '<button class="btn small" data-hub="allimp" type="button">Düşük önemlileri de göster</button>' : '') + '</p>') +
+        (shown.length ? '<ul class="nwl">' + shown.map(function (it) { return newsItem(it, now); }).join('') + '</ul>' : '<p class="muted">Bu filtrelerle haber yok. ' + ((f.imp !== 'all' && !(f.imp === 'auto' && ui.src && ui.src.latest)) ? '<button class="btn small" data-hub="allimp" type="button">Düşük önemlileri de göster</button>' : '') + '</p>') +
         (list.length > shown.length ? '<p><button class="btn" data-hub="more" type="button">Daha fazla göster (' + (list.length - shown.length) + ')</button></p>' : '') +
         '<p class="hint">Kaynaklar: TR ve küresel RSS akışları (Bloomberg HT, ForInvest, TRT Haber, Habertürk, Dünya, Ekonomim, BBC, NYT, Guardian, MarketWatch, CNBC, Investing.com), Fed ve ECB basın duyuruları (resmî), elindeki BIST hisseleri için KAP bildirimleri (resmî). Yalnız başlık, bağlantı ve saat saklanır; içerik kopyalanmaz. Önem puanı anahtar kelime kuralıdır; “kritik” için kriz/karar anahtar kelimesi VE (resmî kurum veya en az 2 ayrı kaynak) aranır; “yüksek” için bunlardan biri yeter; tek kaynaklı ve yumuşak anahtar kelimeli haber en fazla “orta” olur.</p></section>';
       return h;
@@ -312,7 +338,7 @@
     }
 
     /* ======================= GÜNCELLİK (v8.1) ======================= */
-    function srcNames(d) { var o = {}; ((d.feed && d.feed.items) || []).forEach(function (i) { if (i.s && String(i.s).indexOf('GDELT') !== 0) o[i.s] = (o[i.s] || 0) + 1; }); return Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }); }
+    function srcNames(d) { var o = {}; (newsSource(d).items || []).forEach(function (i) { if (i.s && String(i.s).indexOf('GDELT') !== 0) o[i.s] = (o[i.s] || 0) + 1; }); return Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }); }
     var FR = window.Fresh, JSHORT = { news: 'Haber', intraday: 'Seans içi', daily: 'Günlük', crypto: 'Kripto' };
     function freshEval() { var d = HD.get() || {}; return FR.evaluate(HD.statuses(d), Date.now()); }
     function freshStrip() {

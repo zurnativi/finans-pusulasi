@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   // İsteğe bağlı dosyalar (v8.1): henüz üretilmediyse hata sayılmaz; güncellik ve sunucu analizi için kullanılır
-  var OPTIONAL = { sources: 'news/sources.json', scenarios: 'hub/scenarios.json', analysisIdx: 'analysis/index.json', stNews: 'status/news.json', stIntraday: 'status/intraday.json', stDaily: 'status/daily.json', stCrypto: 'status/crypto.json' };
+  var OPTIONAL = { sources: 'news/sources.json', scenarios: 'hub/scenarios.json', analysisIdx: 'analysis/index.json', stNews: 'status/news.json', stIntraday: 'status/intraday.json', stDaily: 'status/daily.json', stCrypto: 'status/crypto.json', latest: 'news/latest.json' };
   var FILES = { calendar: 'hub/calendar.json', probs: 'hub/probs.json', macro: 'hub/macro.json', analogs: 'hub/analogs.json', recovery: 'hub/recovery.json', status: 'hub/status.json', alerts: 'hub/alerts.json', feed: 'news/feed.json' };
   var LS = 'finans-pusulasi:hub:v1', TTL = 5 * 60000, data = null, at = 0, inflight = null;
   function base() { return window.MData.URL.mdIndex.replace(/index\.json$/, ''); }

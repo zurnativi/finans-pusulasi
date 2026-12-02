@@ -879,8 +879,15 @@
                                                             return require('./run-tests-v8141.js').run().then(function (r8141) {
                                                               var p8141 = r8141.filter(function (r) { return r.ok; }).length;
                                                               r8141.forEach(function (r) { console.log((r.ok ? '✓ ' : '✗ ') + r.name + (r.ok ? '' : '  → ' + r.err)); });
-                                                              console.log('\n' + p8141 + '/' + r8141.length + ' v8.14.1 testi geçti · toplam ' + (pAll + p8140 + p8141) + '/' + (rAll + r8140.length + r8141.length));
+                                                              console.log('\n' + p8141 + '/' + r8141.length + ' v8.14.1 testi geçti');
                                                               if (p8141 !== r8141.length) process.exit(1);
+                                                              console.log('\n— v8.15.0 (Haber alanı: sunucu tarafı seçilmiş haber akışı, alaka puanı, kategori çipleri) —');
+                                                              return require('./run-tests-v8150.js').run().then(function (r8150) {
+                                                                var p8150 = r8150.filter(function (r) { return r.ok; }).length;
+                                                                r8150.forEach(function (r) { console.log((r.ok ? '✓ ' : '✗ ') + r.name + (r.ok ? '' : '  → ' + r.err)); });
+                                                                console.log('\n' + p8150 + '/' + r8150.length + ' v8.15.0 testi geçti · toplam ' + (pAll + p8140 + p8141 + p8150) + '/' + (rAll + r8140.length + r8141.length + r8150.length));
+                                                                if (p8150 !== r8150.length) process.exit(1);
+                                                              });
                                                             });
                                                           });
                                                         });

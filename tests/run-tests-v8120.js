@@ -209,11 +209,11 @@ module.exports.run = function () {
     ok(/detectSessionInUrl: false/.test(ui) && /storageKey: AUTH_STORE/.test(ui));
     ok(fs.existsSync(path.join(ROOT, 'vendor/supabase.min.js')) && fs.statSync(path.join(ROOT, 'vendor/supabase.min.js')).size > 100000 && /MIT/.test(rd('vendor/LICENSE-supabase-js.txt')));
   });
-  test('Sayfa ve kabuk: account.js < account-ui.js < app.js (help.js\'ten sonra); başlıkta #acct; CSP yalnız bu Supabase projesine izin verir; çevrimdışı kabukta; sürüm 8.14.1', function () {
-    var idx = rd('index.html'), sw = rd('sw.js'), i = function (n) { return idx.indexOf('js/' + n + '.js?v=8.14.1'); };
+  test('Sayfa ve kabuk: account.js < account-ui.js < app.js (help.js\'ten sonra); başlıkta #acct; CSP yalnız bu Supabase projesine izin verir; çevrimdışı kabukta; sürüm 8.15.0', function () {
+    var idx = rd('index.html'), sw = rd('sw.js'), i = function (n) { return idx.indexOf('js/' + n + '.js?v=8.15.0'); };
     ok(i('help') > 0 && i('account') > i('help') && i('account-ui') > i('account') && i('app') > i('account-ui'), 'sıra'); ok(/<div id="acct" class="acct"><\/div>/.test(idx));
     ok(/connect-src[^;]*https:\/\/plsvveyupjfqmofippsz\.supabase\.co/.test(idx) && !/\*\.supabase\.co/.test(idx)); ok(/'account', 'account-ui', ('assist', 'assist-ui', )?'app'/.test(sw));
-    eq(IB.APP_VERSION, '8.14.1'); ok(/VERSION = '8\.14\.1'/.test(sw)); ok((idx.match(/\?v=8\.14\.1/g) || []).length >= 60 && idx.indexOf('?v=8.11') < 0);
+    eq(IB.APP_VERSION, '8.15.0'); ok(/VERSION = '8\.15\.0'/.test(sw)); ok((idx.match(/\?v=8\.15\.0/g) || []).length >= 60 && idx.indexOf('?v=8.11') < 0);
   });
   test('Portföy oluşturucu: sessiz oluşturma (quickBuild), raporu açma (adopt) ve doğrudan kaydetme (saveJob) dışa açık; analysis-ui oluşturucuyu verir', function () {
     var lu = rd('js/lab-ui.js'), au = rd('js/analysis-ui.js');
@@ -225,7 +225,7 @@ module.exports.run = function () {
   });
   test('Dokunulmayanlar: migrate.js, arka plan izleme, kutu (inbox) aktarımı ve portföy iş akışı bu sürümde değişmedi (yalnız APP_VERSION satırı)', function () {
     var cp = require('child_process'), out, d; try { out = cp.execSync('git diff --name-only f0b6e865 -- js/migrate.js js/bgwatch.js js/bgwatch-ui.js .github/workflows/market-portfolio.yml', { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); d = cp.execSync('git diff -U0 f0b6e865 -- js/inbox.js', { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString(); } catch (e) { return; }
-    eq(out, ''); var ch = d.split('\n').filter(function (l) { return /^[+-][^+-]/.test(l); }); ok(ch.length === 0 || (ch.length === 2 && ch.every(function (l) { return /APP_VERSION = '8\.1[1234]\.\d'/.test(l); })), ch.join(' | '));
+    eq(out, ''); var ch = d.split('\n').filter(function (l) { return /^[+-][^+-]/.test(l); }); ok(ch.length === 0 || (ch.length === 2 && ch.every(function (l) { return /APP_VERSION = '8\.1[12345]\.\d'/.test(l); })), ch.join(' | '));
   });
   return Promise.all(tests.map(function (t) { return Promise.resolve().then(t.fn).then(function () { return { name: t.name, ok: true }; }, function (e) { return { name: t.name, ok: false, err: e.message }; }); }));
 };

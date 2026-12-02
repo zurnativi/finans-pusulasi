@@ -114,6 +114,7 @@
     (holdings || []).forEach(function (h) {
       if (!(h.value > 0)) return;
       var direct = aliasesOf(h).filter(function (al) { return hasWord(f, al); })[0];
+      if (!direct && item.sy && item.sy.length && h.key && item.sy.some(function (c) { return h.key === 'bist:' + c; })) direct = 'sunucu eşleşmesi: ' + h.key.slice(5); // v8.15.0: sunucu şirket adını/kodunu hisse koduna eşledi (news/latest.json 'sy')
       if (direct) { out.push({ h: h, kind: 'direct', why: 'Başlıkta “' + direct + '” geçiyor' }); return; }
       var g = groupOf(h), tp = tps.filter(function (t) { return (TOPIC_GROUPS[t] || []).indexOf(g) >= 0; })[0];
       if (tp) out.push({ h: h, kind: 'topic', why: topicLabel(tp, rules) + ' haberi → ' + GROUPS[g].short + ' varlığın' });

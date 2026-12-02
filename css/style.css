@@ -970,3 +970,9 @@ a.td-chip:hover{border-color:var(--brand)}
 .ax-fab[hidden]{display:none}
 @media (max-width:640px){.ax-fab{right:12px;bottom:12px;padding:10px 13px}.ax-fab span{display:none}.ax-btn{margin-left:0}}
 @media print{.ax-fab,.ax-btn,.ax-box{display:none!important}}
+/* v8.15.0: haber kategori çipleri */
+.hub-chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.hub-chips .chip small{opacity:.75;margin-left:2px}
+.hub-chips .chip.on{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+.bd.cat{background:var(--bg);color:var(--ink)}
+@media (max-width:640px){.hub-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}.hub-chips .chip{flex:0 0 auto}}
