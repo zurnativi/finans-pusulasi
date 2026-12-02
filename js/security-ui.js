@@ -77,8 +77,9 @@
       if (sn > now()) return null;
       return { days: ds, limit: d };
     }
-    function banner() {
+    function banner(cloud) {
       var due = backupDue(); if (!due) return '';
+      if (cloud) return '<div class="banner backup cloud" role="note"><span class="bk-ic" aria-hidden="true">☁️</span><div class="grow"><b>Bulutta yedekli</b> — Verilerin hesabında saklanıyor' + (cloud.at ? ' (son eşitleme ' + ago(cloud.at) + ')' : '') + '. İstersen Ayarlar\'dan dosya olarak da yedek indirebilirsin.</div></div>';
       return '<div class="banner backup" role="note"><span class="bk-ic" aria-hidden="true">💾</span><div class="grow"><b>' + (due.days == null ? 'Henüz hiç yedek almadın' : 'Son yedek ' + due.days + ' gün önce') + '</b> — Tarayıcı verisi silinirse bilgilerin gidebilir. Tek dokunuşla yedek indir.' +
         (syncCfg ? ' <span class="hint">(Buluttaki şifreli kopya ' + (syncStatus && syncStatus.okAt ? ago(syncStatus.okAt) : 'henüz yok') + ')</span>' : '') + '</div>' +
         '<button class="btn small primary" data-act="sec-export">Yedeği indir</button><button class="btn small" data-act="sec-snooze">Yarın hatırlat</button></div>';

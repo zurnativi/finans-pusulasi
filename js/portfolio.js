@@ -378,6 +378,70 @@
     return { points: pts, flows: flows, gross: gross };
   }
 
+  /* ---------- v8.15.1: Net varlık geçmişi (işlemlerden geriye dönük, günlük) ----------
+   * Yatırımların o günkü değeri = o günkü adet × o günkü kapanış (USD'li varlıkta o günkü USD/TL ile TL'ye). Kapanış verisi (hist) yoksa ya da
+   * işlem fiyatlarıyla tutarsızsa (ör. bölünme düzeltmesi) yalnızca elde olan işlem/kayıtlı fiyat noktaları kullanılır ve varlık "tahmin" diye işaretlenir.
+   * Dönen r(g) = yatırım değeri(g) + g'den SONRAKİ net alım-satım nakit akışı: alım-satımların nakitten yapıldığı kabulüyle, nakit/borç/diğer
+   * varlıkların bugünkü düzeyde olduğu varsayılarak NET VARLIK(g) = r(g) + (bugünkü net varlık − r(bugün)) olur (ChartData.anchorBackfill).
+   * hist: { anahtar: { bars:[{d,c}], currency } } ('fx:USD' dahil). Hiçbir değer uydurulmaz; fiyatı hiç bulunamayan varlık "eksik" listesine girer. */
+  function nwBackfill(state, today, hist) {
+    hist = hist || {};
+    var assets = (state.assets || []).filter(function (a) { return a.tracking === 'trades' && tradesOf(state, a.id).length; });
+    if (!assets.length) return null;
+    function addDay(d, n) { return new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
+    function gap(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
+    var flowBy = {}, first = null;
+    assets.forEach(function (a) { tradesOf(state, a.id).forEach(function (t) {
+      if (!t.date || t.date > today) return;
+      if (!first || t.date < first) first = t.date;
+      var f = tradeFlow(t); if (!f) return; flowBy[t.date] = M.add(flowBy[t.date] || 0, tradeTL(t, f));
+    }); });
+    if (!first || first >= today) return null;
+    function barPts(h, mul) { return h && Array.isArray(h.bars) ? h.bars.filter(function (b) { return b && typeof b.c === 'number' && isFinite(b.c) && b.c > 0 && /^\d{4}-\d{2}-\d{2}$/.test(b.d); }).map(function (b) { return { d: b.d, p: Math.round(b.c * (mul ? mul(b.d) : 1) * 1e6) }; }) : []; }
+    var usdRaw = hist['fx:USD'] && hist['fx:USD'].bars ? barPts(hist['fx:USD']) : [];
+    function usdAt(d) { var q = priceAt(usdRaw, d); return q && gap(q.d, d) <= 10 ? q.p / 1e6 : null; }
+    var fxCache = {};
+    function fxFor(cur) { if (cur === 'TRY') return null; if (!fxCache[cur]) fxCache[cur] = mergePoints(cur === 'USD' ? usdRaw : barPts(hist['fx:' + cur]), fxPoints(state, cur) || []); return fxCache[cur]; }
+    var info = { exact: [], approx: [], missing: [] }, cache = [];
+    assets.forEach(function (a) {
+      var ac = a.currency || 'TRY', key = assetKey(a), h = hist[key], pts = [], note = null;
+      if (h && h.bars && h.bars.length) {
+        var bc = h.currency || ac;
+        if (bc === ac) pts = barPts(h);
+        else if (bc === 'USD' && ac === 'TRY' && usdRaw.length) pts = barPts(h, function (d) { return usdAt(d) || 0; }).filter(function (q) { return q.p > 0; });
+        else note = 'para birimi uyuşmadı';
+      }
+      var fallback = assetPricePoints(state, a), ok = pts.length > 0;
+      if (ok) { // kapanışlar, işlem fiyatlarıyla uyumlu mu? (uyumsuzsa bölünme düzeltmesi vb. şüphesi: kapanışlar kullanılmaz)
+        var tr = tradesOf(state, a.id).filter(hasMarketPrice), bad = 0, chk = 0;
+        tr.forEach(function (t) { var q = priceAt(pts, t.date); if (!q || gap(q.d, t.date) > 7) return; chk++; if (Math.abs(t.price / q.p - 1) > 0.25) bad++; });
+        if (bad > 0) { ok = false; note = 'kapanışlar işlem fiyatlarıyla uyuşmadı'; }
+      }
+      var rows = ledger(tradesOf(state, a.id)).rows;
+      cache.push({ a: a, ac: ac, bars: ok ? pts : [], fb: fallback, fx: fxFor(ac), rows: rows, used: false, usedFb: false, none: false, note: note });
+    });
+    var days = []; for (var d = first; d <= today; d = addDay(d, 1)) days.push(d);
+    var dates = Object.keys(flowBy).sort(), suffix = {}, run = 0, di = dates.length - 1;
+    for (var i = days.length - 1; i >= 0; i--) { suffix[days[i]] = run; while (di >= 0 && dates[di] === days[i]) { run = M.add(run, flowBy[dates[di]]); di--; } }
+    var out = [], ptr = cache.map(function () { return -1; });
+    days.forEach(function (day) {
+      var inv = 0;
+      cache.forEach(function (c, k) {
+        while (ptr[k] + 1 < c.rows.length && c.rows[ptr[k] + 1].trade.date <= day) ptr[k]++;
+        var u = ptr[k] >= 0 ? c.rows[ptr[k]].unitsAfter : 0; if (u <= 0) return;
+        var q = c.bars.length ? priceAt(c.bars, day) : null;
+        if (q && gap(q.d, day) <= 10) c.used = true; else { q = priceAt(c.fb, day); if (q) c.usedFb = true; }
+        if (!q) { c.none = true; return; }
+        var v = valueMinor(u, q.p);
+        if (c.ac !== 'TRY') { var fp = priceAt(c.fx, day); if (!fp) { c.none = true; return; } v = mulDiv(v, fxKurusFromPrice(fp.p), 100); }
+        inv = M.add(inv, v);
+      });
+      out.push({ d: day, r: M.add(inv, suffix[day] || 0) });
+    });
+    cache.forEach(function (c) { var nm = c.a.name || c.a.symbol || assetKey(c.a); if (c.none) info.missing.push(nm); else if (c.usedFb || !c.used) info.approx.push(nm); else info.exact.push(nm); });
+    return { pts: out, from: first, to: today, exact: info.exact, approx: info.approx, missing: info.missing };
+  }
+
   /* ---------- Enflasyon (TÜFE aylık % değişim, bp) ---------- */
   function inflationFactor(cpi, d0, d1) {
     var map = {}; (cpi || []).forEach(function (c) { map[c.ym] = c.bp; });
@@ -1022,7 +1086,7 @@
     checkPrice: checkPrice, staleness: staleness, crossCheck: crossCheck, gramFromOunce: gramFromOunce,
     SIDES: SIDES, isBuyLike: isBuyLike, hasMarketPrice: hasMarketPrice, tradeFlow: tradeFlow, splitAdded: splitAdded,
     setPrice: setPrice, valuationRows: valuationRows, isClosed: isClosed, isIdle: isIdle, closedPositions: closedPositions, sortTrades: sortTrades, tradeGross: tradeGross, tradeCash: tradeCash, tradeTL: tradeTL, ledger: ledger, tradesOf: tradesOf, fxNow: fxNow, currentPrice: currentPrice, position: position, sync: sync, summary: summary,
-    xirr: xirr, twr: twr, valuationSeries: valuationSeries, fxPoints: fxPoints, inflationFactor: inflationFactor, realReturn: realReturn, simulateBenchmark: simulateBenchmark, returnsReport: returnsReport,
+    xirr: xirr, twr: twr, valuationSeries: valuationSeries, nwBackfill: nwBackfill, fxPoints: fxPoints, inflationFactor: inflationFactor, realReturn: realReturn, simulateBenchmark: simulateBenchmark, returnsReport: returnsReport,
     glideOf: glideOf, legacyEquivalent: legacyEquivalent, goalsReport: goalsReport, patchAnalysis: patchAnalysis,
     positions: positions, rebalance: rebalance, riskReport: riskReport,
     detectTradeColumns: detectTradeColumns, tradeRowsFromTable: tradeRowsFromTable, parseTradeText: parseTradeText, parsePriceText: parsePriceText, rowsFromAiTrades: rowsFromAiTrades, normSide: normSide, normCur: normCur,

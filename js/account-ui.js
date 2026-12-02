@@ -38,7 +38,7 @@
      * Kişisel veri yalnızca giriş yapılınca (bulutan) görünür. Bu cihazda oturumsuz bulunan gerçek veri silinmez: şifreli "gizli yedek"e alınır
      * (Store gizli kaydı), ekranda örnek veri gösterilir; giriş yapınca hesaba aktarılır / bulutla karşılaştırılır (mevcut çakışma akışı). */
     var VAULT = 'fp-gizli-yedek', VMAX = 6, SNAP_MAX = 8;
-    var PERSONAL_LS = ['finans-pusulasi:degisiklik-gecmisi', 'finans-pusulasi:analiz-ozet', 'finans-pusulasi:analiz-ice-aktarim', 'finans-pusulasi:bildirim', 'finans-pusulasi:uyari-bildirim', 'finans-pusulasi:lab-filtre', 'finans-pusulasi:backup-meta', 'finans-pusulasi:backup-snooze', 'finans-pusulasi:prices', 'finans-pusulasi:fiyat-durum', 'finans-pusulasi:fiyat-deneme', 'finans-pusulasi:hub:v1', PROF_KEY, CONF_KEY, TODO_KEY, PEND_KEY, META_KEY];
+    var PERSONAL_LS = ['finans-pusulasi:degisiklik-gecmisi', 'finans-pusulasi:analiz-ozet', 'finans-pusulasi:analiz-ice-aktarim', 'finans-pusulasi:bildirim', 'finans-pusulasi:uyari-bildirim', 'finans-pusulasi:lab-filtre', 'finans-pusulasi:backup-meta', 'finans-pusulasi:backup-snooze', 'finans-pusulasi:prices', 'finans-pusulasi:nw-backfill', 'finans-pusulasi:fiyat-durum', 'finans-pusulasi:fiyat-deneme', 'finans-pusulasi:hub:v1', PROF_KEY, CONF_KEY, TODO_KEY, PEND_KEY, META_KEY];
     var PERSONAL_SECRETS = ['sifirlama-oncesi-kopya', 'bgwatch-res', 'sync-conflicts', 'sync-status', 'sync'];
     function St() { return window.Store; }
     function vaultGet() { return St().getSecret(VAULT).then(function (v) { return v && Array.isArray(v.items) ? v.items : []; }).catch(function () { return []; }); }
@@ -66,6 +66,12 @@
           return vaultSet(items);
         });
       }).then(function () { return X.demoSwap(S.exampleState()); }).then(wipeTraces);
+    }
+    /* v8.15.1: giriş yapılmış ve bu cihazdaki veri buluttakiyle aynıysa (eşitlenmiş) bulut zaten yedektir: "yedek al" hatırlatması gerekmez. */
+    function cloudBacked() {
+      if (!user || !meta.decided || meta.paused || !meta.version || !meta.pushedHash) return null;
+      var st = X.state(); if (!st || st.isExample || A.payloadHash(st) !== meta.pushedHash) return null;
+      return { at: meta.lastSyncAt || 0 };
     }
     function needsSync() { var st = X.state(); if (!st || st.isExample || A.realCount(st) === 0) return false; return !meta.decided || !!meta.paused || A.payloadHash(st) !== meta.pushedHash; }
     /* Açılışta (ilk çizimden önce): oturum yoksa gerçek veri gösterilmez. */
@@ -591,7 +597,7 @@
       document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && user && meta.decided && !meta.paused && (!meta.lastSyncAt || Date.now() - meta.lastSyncAt > 60000)) schedule(400); });
     }
     return {
-      start: start, guard: guard, onSaved: onSaved, homeTop: homeTop, wantsWelcome: wantsWelcome, welcomePage: welcomePage, settingsCards: settingsCards, signedIn: function () { return !!user; },
+      start: start, guard: guard, onSaved: onSaved, homeTop: homeTop, wantsWelcome: wantsWelcome, welcomePage: welcomePage, settingsCards: settingsCards, signedIn: function () { return !!user; }, cloudBacked: cloudBacked,
       profile: function () { return prof; }, token: function () { return user ? client().then(function (c) { return c.auth.getSession(); }).then(function (r) { return r && r.data && r.data.session ? r.data.session.access_token : null; }).catch(function () { return null; }) : Promise.resolve(null); }, openAuth: authModal, openProfile: profileModal, syncNow: syncNow,
       _debug: function () { return { user: user, meta: meta, status: status, prof: prof, models: models, busy: busy }; }
     };

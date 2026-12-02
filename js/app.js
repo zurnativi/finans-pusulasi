@@ -98,6 +98,42 @@
     var last = log[log.length - 1]; if (last && last.revertOf === id) { last.msg = 'Geri alındı: ' + (e.msg || ''); hlogSave(log); }
     render(); toast('Geri alındı: ' + (e.msg || 'değişiklik')); return true;
   }
+  /* v8.15.1: Net varlık grafiği ilk günden görünsün: alım-satım geçmişinden + piyasa kapanışlarından günlük seri hesaplanır (PF.nwBackfill),
+   * bugünkü net varlığa çıpalanır ve cihazda önbelleğe alınır (çıkışta silinir). Gerçek günlük kayıtlar ilk kayıttan itibaren devralır. */
+  var NWB = { sig: null, res: null, busy: false, failAt: 0 }, NWB_LS = 'finans-pusulasi:nw-backfill';
+  function nwbSig() {
+    var tr = (state.trades || []).map(function (t) { return [t.assetId, t.date, t.side, t.qty, t.price, t.ratioBp || '', t.currency, t.fxRate || ''].join('|'); }).sort().join(';');
+    var as = (state.assets || []).filter(function (a) { return a.tracking === 'trades'; }).map(function (a) { return a.id + '=' + PF.assetKey(a) + '=' + (a.currency || 'TRY'); }).sort().join(';');
+    var h = 0x811c9dc5, str = tr + '#' + as + '#' + today(); for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return h.toString(16);
+  }
+  function nwbHasTrades() { return !!state && !state.isExample && (state.assets || []).some(function (a) { return a.tracking === 'trades' && (state.trades || []).some(function (t) { return t.assetId === a.id; }); }); }
+  function nwbCurrent() { // bu seri bu veri için geçerli mi (aynı işlemler, aynı gün)
+    if (!nwbHasTrades()) return null;
+    var sg = nwbSig(); if (NWB.res && NWB.sig === sg) return NWB.res;
+    try { var c = JSON.parse(localStorage.getItem(NWB_LS) || 'null'); if (c && c.sig === sg && Array.isArray(c.pts) && c.pts.length) { NWB.sig = sg; NWB.res = c.res = { pts: c.pts.map(function (q) { return { d: q[0], r: q[1] }; }), from: c.from, to: c.to, exact: c.exact || [], approx: c.approx || [], missing: c.missing || [], partial: !!c.partial }; return NWB.res; } } catch (e) { /* */ }
+    return null;
+  }
+  function ensureNwBackfill() {
+    if (!PF || !CD || !window.MData || !nwbHasTrades() || NWB.busy || nwbCurrent()) return;
+    if (Date.now() - NWB.failAt < 5 * 60000) return;
+    NWB.busy = true; var sg = nwbSig(), keys = [], seen = {}, hist = {}, loaded = 0, want = 0;
+    (state.assets || []).forEach(function (a) { if (a.tracking !== 'trades') return; var k = PF.assetKey(a), ki = PF.keyInfo(k); if (ki && ki.kind !== 'manual' && !seen[k]) { seen[k] = 1; keys.push(k); } });
+    if (!seen['fx:USD']) keys.push('fx:USD');
+    want = keys.length; var q = keys.slice();
+    function worker() { var k = q.shift(); if (!k) return Promise.resolve(); return window.MData.load(k, {}).then(function (r) { if (r && r.bars && r.bars.length) { hist[k] = { bars: r.bars.map(function (b) { return { d: b.d, c: b.c }; }), currency: r.currency }; loaded++; } }, function () { }).then(worker); }
+    var t0 = Date.now();
+    Promise.all([worker(), worker(), worker(), worker()]).then(function () {
+      if (!nwbHasTrades() || nwbSig() !== sg) { NWB.busy = false; return; }
+      var res = PF.nwBackfill(state, today(), hist); NWB.busy = false;
+      if (!res) { NWB.failAt = Date.now(); return; }
+      res.partial = loaded < want;
+      NWB.sig = sg; NWB.res = res;
+      if (loaded >= Math.ceil(want / 2)) { try { localStorage.setItem(NWB_LS, JSON.stringify({ sig: sg, at: new Date().toISOString(), from: res.from, to: res.to, exact: res.exact, approx: res.approx, missing: res.missing, partial: res.partial, pts: res.pts.map(function (p) { return [p.d, p.r]; }) })); } catch (e) { /* kota */ } }
+      else NWB.failAt = Date.now();
+      if (state && (location.hash === '' || location.hash === '#' || /^#(ozet|anasayfa|home)/.test(location.hash))) render();
+    }).catch(function (e) { NWB.busy = false; NWB.failAt = Date.now(); console.error(e); });
+  }
   /* Net varlık geçmişi: her kayıtta bugünün değeri yazılır (örnek veride geçmiş, bugünün değeriyle biten örnek seri olarak üretilir). */
   function recordNw() {
     if (!CD || !state) return false;
@@ -157,7 +193,7 @@
         (ACC && !ACC.signedIn() ? '<button class="btn small primary" data-acc="open">Giriş yap / Kayıt ol</button>' : '<button class="btn small" data-act="example-mine">Bunlar artık benim verilerim</button><button class="btn small danger" data-act="example-clear">Örnek veriyi temizle</button>') +
         '<button class="btn small" data-act="refresh-example">Örnek veriyi yenile</button></div>';
     } else b.innerHTML = '';
-    if (SUI) b.innerHTML += SUI.banner();
+    if (SUI) { var cb = null; try { cb = ACC && ACC.cloudBacked ? ACC.cloudBacked() : null; } catch (e) { /* */ } b.innerHTML += SUI.banner(cb); }
   }
 
   /* ---------- ÖZET ---------- */
@@ -281,13 +317,20 @@
       (APui ? '<h3 style="margin:14px 0 6px">Yatırımların fiyatları</h3>' + APui.statusHtml() + APui.tableHtml(8) : ''), true);
   }
   function homeHero(an) {
-    var hist = CD ? CD.normalize(state.nwHistory) : [], nw = an.assets.netWorth, t = today(), tot = an.assets.total || 0;
+    var hist = CD ? CD.normalize(state.nwHistory) : [], nw = an.assets.netWorth, t = today(), tot = an.assets.total || 0, bf = null, backNote = '', backPending = false;
+    if (CD && nwbHasTrades()) { // v8.15.1: işlemlerden hesaplanan geçmiş (gerçek günlük kayıtlar ilk kayıttan itibaren devralır)
+      var br = nwbCurrent();
+      if (br) { var wb = CD.withBackfill(hist, CD.anchorBackfill(br.pts, nw), t); if (wb.backFrom) { hist = wb.list; bf = { from: wb.backFrom, to: wb.backTo, res: br }; } }
+      else { backPending = true; setTimeout(ensureNwBackfill, 0); }
+    }
     var h = '<div class="grid hero-grid"><section class="card hero"><div class="label">Net varlığın ' + tip('Sahip olduğun her şeyin bugünkü değeri eksi borçların. Hesaplar (kurla TL\'ye çevrilmiş), varlıklar, kart borçları ve henüz ekstreye gelmemiş taksitler dahildir. Grafik: her gün kendiliğinden kaydedilen değerler.' + (state.isExample ? ' Örnek veride geçmiş örnek olarak üretilmiştir.' : '')) + '</div>';
     h += '<div class="hero-v">' + (CH ? CH.counter('nw', nw) : esc(tl(nw))) + '</div>';
     if (CH && hist.length >= 2) {
       h += CH.area('nw', { h: 220, label: 'Net varlığın zaman içindeki değişimi', today: t, ranges: true, defaultRange: '6A', series: [{ name: 'Net varlık', data: hist }],
         caption: function (r) { return changeHtml(CD.change(CD.inRange(hist, r, t)), RANGE_TXT[r]); } });
-    } else h += '<p class="hint">Net varlığın her gün kendiliğinden kaydedilir; birkaç gün sonra burada canlı bir grafik çıkar.</p>';
+      if (bf) { var nA = bf.res.approx.length, nM = bf.res.missing.length; h += '<p class="hint nw-back">Geçmiş (' + esc(dateLabel(bf.from)) + ' – ' + esc(dateLabel(bf.to)) + ') <b>işlemlerinden hesaplandı</b>: o günkü adetler × piyasa kapanışları; nakit ve borçların bugünkü düzeyde olduğu, alım-satımların nakitten yapıldığı varsayıldı. Sonrası günlük kayıt.' + (nA ? ' ' + nA + ' varlıkta tam fiyat geçmişi bulunamadı, işlem/kayıtlı fiyatlarla yaklaşık hesaplandı: ' + esc(bf.res.approx.slice(0, 4).join(', ')) + (nA > 4 ? ' …' : '') + '.' : '') + (nM ? ' Fiyatı hiç bulunamayan, grafiğe katılmayan: ' + esc(bf.res.missing.slice(0, 3).join(', ')) + '.' : '') + '</p>'; }
+    } else if (backPending) h += '<p class="hint">Net varlık geçmişi işlemlerinden ve piyasa fiyatlarından hesaplanıyor…</p>';
+    else h += '<p class="hint">Net varlığın her gün kendiliğinden kaydedilir; birkaç gün sonra burada canlı bir grafik çıkar.</p>';
     h += safeSection(netWorthBreakdownHtml);
     h += '</section>';
     var cls = an.assets.byClass || {}, items = Object.keys(cls).filter(function (k) { return cls[k] > 0; }).sort(function (x, y) { return cls[y] - cls[x]; })

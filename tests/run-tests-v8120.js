@@ -59,8 +59,8 @@ module.exports.run = function () {
     eq(p.extra.nested.ok, 1); eq(p.trades, s.trades); eq(JSON.stringify(s), before, 'girdi değişmedi');
     var back = A.withLocal(p, s); eq(back.notifSettings, s.notifSettings); eq(back.settings.view, 'detailed'); var g = A.withLocal(p, null); ok(!('notifSettings' in g) && g.settings.view === 'simple');
   });
-  test('Bulut verisi: özet (hash) anahtar sırasından, _sync damgalarından, updatedAt ve net varlık geçmişinden bağımsız; gerçek değişikliği yakalar', function () {
-    var a = realState(), b = JSON.parse(JSON.stringify(a)); b._sync = { stamps: { x: 1 }, tomb: {} }; b.updatedAt = 'x'; b.nwHistory = [{ d: '2026-01-01', v: 1 }]; b.settings.view = 'simple';
+  test('Bulut verisi: özet (hash) anahtar sırasından, _sync damgalarından, updatedAt ve net varlık geçmişi DEĞERLERİNDEN bağımsız; gerçek değişikliği yakalar', function () {
+    var a = realState(), b = JSON.parse(JSON.stringify(a)); b._sync = { stamps: { x: 1 }, tomb: {} }; b.updatedAt = 'x'; a.nwHistory = [{ d: '2026-01-01', v: 5 }]; b.nwHistory = [{ d: '2026-01-01', v: 1 }]; b.settings.view = 'simple';
     var r = {}; Object.keys(b).reverse().forEach(function (k) { r[k] = b[k]; });
     eq(A.payloadHash(a), A.payloadHash(r)); var c = JSON.parse(JSON.stringify(a)); c.trades[0].qty = 11; ok(A.payloadHash(c) !== A.payloadHash(a));
   });
@@ -209,11 +209,11 @@ module.exports.run = function () {
     ok(/detectSessionInUrl: false/.test(ui) && /storageKey: AUTH_STORE/.test(ui));
     ok(fs.existsSync(path.join(ROOT, 'vendor/supabase.min.js')) && fs.statSync(path.join(ROOT, 'vendor/supabase.min.js')).size > 100000 && /MIT/.test(rd('vendor/LICENSE-supabase-js.txt')));
   });
-  test('Sayfa ve kabuk: account.js < account-ui.js < app.js (help.js\'ten sonra); başlıkta #acct; CSP yalnız bu Supabase projesine izin verir; çevrimdışı kabukta; sürüm 8.15.0', function () {
-    var idx = rd('index.html'), sw = rd('sw.js'), i = function (n) { return idx.indexOf('js/' + n + '.js?v=8.15.0'); };
+  test('Sayfa ve kabuk: account.js < account-ui.js < app.js (help.js\'ten sonra); başlıkta #acct; CSP yalnız bu Supabase projesine izin verir; çevrimdışı kabukta; sürüm 8.15.1', function () {
+    var idx = rd('index.html'), sw = rd('sw.js'), i = function (n) { return idx.indexOf('js/' + n + '.js?v=8.15.1'); };
     ok(i('help') > 0 && i('account') > i('help') && i('account-ui') > i('account') && i('app') > i('account-ui'), 'sıra'); ok(/<div id="acct" class="acct"><\/div>/.test(idx));
     ok(/connect-src[^;]*https:\/\/plsvveyupjfqmofippsz\.supabase\.co/.test(idx) && !/\*\.supabase\.co/.test(idx)); ok(/'account', 'account-ui', ('assist', 'assist-ui', )?'app'/.test(sw));
-    eq(IB.APP_VERSION, '8.15.0'); ok(/VERSION = '8\.15\.0'/.test(sw)); ok((idx.match(/\?v=8\.15\.0/g) || []).length >= 60 && idx.indexOf('?v=8.11') < 0);
+    eq(IB.APP_VERSION, '8.15.1'); ok(/VERSION = '8\.15\.1'/.test(sw)); ok((idx.match(/\?v=8\.15\.1/g) || []).length >= 60 && idx.indexOf('?v=8.11') < 0);
   });
   test('Portföy oluşturucu: sessiz oluşturma (quickBuild), raporu açma (adopt) ve doğrudan kaydetme (saveJob) dışa açık; analysis-ui oluşturucuyu verir', function () {
     var lu = rd('js/lab-ui.js'), au = rd('js/analysis-ui.js');

@@ -65,5 +65,20 @@
     var a = list[0].v, b = list[list.length - 1].v;
     return { abs: M.sub(b, a), bp: a ? M.ratioBp(M.sub(b, a), Math.abs(a)) : null };
   }
-  return { RANGES: RANGES, KEEP_DAILY: KEEP_DAILY, normalize: normalize, record: record, prune: prune, synthExample: synthExample, inRange: inRange, change: change, addDays: addDays, daysBetween: daysBetween };
+  /* v8.15.1: İşlemlerden hesaplanan geçmiş (Portfolio.nwBackfill, r = yatırım değeri + sonraki net nakit akışı) bugünkü net varlığa çıpalanır:
+   * değer(g) = r(g) + (bugünkü net varlık − r(bugün)). Nakit/borç/diğer varlıklar bugünkü düzeyde sabit varsayılır. */
+  function anchorBackfill(pts, nwNow) {
+    if (!Array.isArray(pts) || !pts.length || !isK(nwNow)) return [];
+    var last = pts[pts.length - 1], off = nwNow - last.r;
+    return pts.map(function (p) { return { d: p.d, v: p.r + off }; }).filter(function (p) { return isK(p.v); });
+  }
+  /* Gerçek günlük kayıtlar (real) varsa onlar devralır: geri-hesap yalnızca ilk gerçek kayıttan ÖNCEKİ günler için kullanılır. */
+  function withBackfill(real, back, today) {
+    var r = normalize(real).filter(function (p) { return p.d <= today; }), b = normalize(back).filter(function (p) { return p.d <= today; });
+    if (!b.length) return { list: r, backTo: null, backFrom: null };
+    var cut = r.length ? r[0].d : null, bb = cut ? b.filter(function (p) { return p.d < cut; }) : b;
+    if (!bb.length) return { list: r, backTo: null, backFrom: null };
+    return { list: bb.concat(r), backFrom: bb[0].d, backTo: bb[bb.length - 1].d };
+  }
+  return { anchorBackfill: anchorBackfill, withBackfill: withBackfill, RANGES: RANGES, KEEP_DAILY: KEEP_DAILY, normalize: normalize, record: record, prune: prune, synthExample: synthExample, inRange: inRange, change: change, addDays: addDays, daysBetween: daysBetween };
 });

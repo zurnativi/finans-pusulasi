@@ -136,6 +136,7 @@
   function withLocal(remote, local) {
     var s = JSON.parse(JSON.stringify(remote)); if (local) reattach(s, local, 0);
     LOCAL_ONLY.forEach(function (k) { if (local && local[k] !== undefined) s[k] = JSON.parse(JSON.stringify(local[k])); else delete s[k]; });
+    if (local && !local.isExample && !local.nwExample && !s.nwExample && Array.isArray(local.nwHistory) && local.nwHistory.length) s.nwHistory = unionNw(local.nwHistory, s.nwHistory); // v8.15.1: bu cihazdaki günlük kayıtlar buluttakilerle birleşir, kaybolmaz
     var view = local && local.settings && local.settings.view; if (s.settings) s.settings.view = view || s.settings.view || 'simple';
     return s;
   }
@@ -146,7 +147,14 @@
     return '{' + Object.keys(v).filter(function (k) { return v[k] !== undefined; }).sort().map(function (k) { return JSON.stringify(k) + ':' + stable(v[k]); }).join(',') + '}';
   }
   function hash(str) { var h = 0x811c9dc5, h2 = 0x01000193; for (var i = 0; i < str.length; i++) { var c = str.charCodeAt(i); h ^= c; h = Math.imul(h, 16777619) >>> 0; h2 = Math.imul(h2 ^ c, 2246822519) >>> 0; } return ('00000000' + h.toString(16)).slice(-8) + ('00000000' + h2.toString(16)).slice(-8) + ':' + str.length; }
-  function payloadHash(state) { var p = cloudPayload(state); if (p) { delete p._sync; delete p.updatedAt; delete p.nwHistory; } return p ? hash(stable(p)) : null; }
+  /* v8.15.1: net varlık geçmişi hash'e YALNIZ GÜN LİSTESİYLE girer: yeni bir gün kaydedilince buluta gider (çıkışta/yeni cihazda kaybolmaz), gün içi değer oynamaları ise her seferinde eşitleme tetiklemez. */
+  function nwKey(state) { return state && Array.isArray(state.nwHistory) && !state.nwExample ? state.nwHistory.map(function (p) { return p && p.d; }).join(',') : ''; }
+  function payloadHash(state) { var p = cloudPayload(state); if (p) { delete p._sync; delete p.updatedAt; delete p.nwHistory; p._nwDays = nwKey(state); } return p ? hash(stable(p)) : null; }
+  /* Net varlık geçmişi: tarih bazında birleşim (aynı günde ilk verilen önceliklidir) */
+  function unionNw(first, second) {
+    var by = {}; [second, first].forEach(function (l) { (Array.isArray(l) ? l : []).forEach(function (q) { if (q && typeof q.d === 'string' && Number.isSafeInteger(q.v)) by[q.d] = { d: q.d, v: q.v }; }); });
+    return Object.keys(by).sort().map(function (d) { return by[d]; });
+  }
   var REAL = ['incomes', 'expenses', 'assets', 'debts', 'transactions', 'accounts', 'recurring', 'installments', 'transfers', 'trades', 'sinkingFunds', 'cashMoves', 'labPortfolios'];
   function counts(s) {
     s = s || {}; function n(k) { return Array.isArray(s[k]) ? s[k].length : 0; }
@@ -221,12 +229,13 @@
         catch (e) { var er = new Error('Birleştirilen veri doğrulanamadı, hiçbir şey değiştirilmedi: ' + e.message); er.kind = 'invalid'; throw er; }
         merged = withLocal(merged, local);
         conflicts = conflicts.concat(mg.conflicts || []);
-        if (mg.changedLocal) stateOut = merged;
+        var nwPush = nwKey(merged) !== nwKey(rState), nwLocal = nwKey(merged) !== nwKey(local); // v8.15.1: yalnız net varlık günleri farklıysa da gönder/al
+        if (mg.changedLocal || nwLocal) stateOut = merged;
         var mh = payloadHash(merged);
-        if (!mg.needPush) return done('merged', { version: remote.version, lastSyncAt: now, pushedHash: mh }, false);
+        if (!mg.needPush && !nwPush) return done('merged', { version: remote.version, lastSyncAt: now, pushedHash: mh }, false);
         return Promise.resolve(api.update(cloudPayload(merged), counts(merged), remote.version)).then(function (r) {
           if (!r) { local = merged; meta.lastSyncAt = meta.lastSyncAt || 0; return attempt(); }
-          stateOut = mg.changedLocal ? merged : stateOut;
+          stateOut = (mg.changedLocal || nwLocal) ? merged : stateOut;
           return done('merged', { version: r.version, lastSyncAt: now, pushedHash: mh }, true);
         });
       });
